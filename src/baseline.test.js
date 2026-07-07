@@ -13,11 +13,13 @@ import { loadImage, ImageData as CanvasImageData, createCanvas } from 'canvas';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { computeIoU, cornerErrors } from '../scripts/lib/polygonMetrics.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 const baselineFile = path.join(rootDir, 'testImages', 'baseline-results.json');
+const groundTruthFile = path.join(rootDir, 'testImages', 'ground-truth.json');
 
 // DOM shims required for node-canvas + jsdom
 if (typeof globalThis.ImageData === 'undefined') {
@@ -35,6 +37,13 @@ globalThis.document.createElement = function createElement(tagName, ...args) {
 // Constants
 const MIN_CONFIDENCE_FOR_SUCCESS = 0.1;
 const MIN_COVERAGE_RATIO_FOR_SUCCESS = 0.01;
+// An image's IoU vs hand-verified ground truth (testImages/ground-truth.json)
+// may drop at most this fraction below the stored baseline's own IoU before
+// it's flagged as a regression. Relative, not an absolute floor: some images
+// are known-hard for the classical detector (e.g. 1023-receipt.jpg, 0123.jpg),
+// so their recorded baseline IoU is itself low — we only want to catch it
+// getting *worse*.
+const IOU_REGRESSION_TOLERANCE = 0.85;
 /**
  * Maximum ratio (actual / baseline) before a timing assertion fails.
  * Set generously (5×) to absorb normal CI variance while still catching
@@ -128,6 +137,7 @@ function printTimingTable(imageName, mode, actualTimings, baselineTimings, actua
 
 // Load baseline + warm up WASM before any test runs
 let baselineData;
+let groundTruthData = null;
 beforeAll(async () => {
   if (!fs.existsSync(baselineFile)) {
     throw new Error(
@@ -136,6 +146,10 @@ beforeAll(async () => {
     );
   }
   baselineData = JSON.parse(fs.readFileSync(baselineFile, 'utf8'));
+
+  if (fs.existsSync(groundTruthFile)) {
+    groundTruthData = JSON.parse(fs.readFileSync(groundTruthFile, 'utf8')).images ?? {};
+  }
 
   // Warm up scanner pipeline (WASM + prep + detect/extract paths) before
   // timed assertions begin so first-case cold start doesn't skew budgets.
@@ -212,6 +226,21 @@ describe('Baseline regression (all test images)', () => {
       // All baseline images are expected to be detected and extracted.
       expect(detectResult.success, `detect should succeed`).toBe(true);
       expect(extractResult.success, `extract should succeed`).toBe(true);
+
+      // Accuracy against hand-verified ground truth, when available.
+      const gtEntry = groundTruthData?.[imageName];
+      if (gtEntry?.corners && detectResult.corners) {
+        const iou = computeIoU(detectResult.corners, gtEntry.corners);
+        const { mean: meanCornerErrorPx } = cornerErrors(detectResult.corners, gtEntry.corners);
+        console.log(`\n  Ground truth: ${imageName}  IoU=${iou.toFixed(3)}  meanCornerError=${meanCornerErrorPx.toFixed(1)}px`);
+        const expectedIou = expected.metrics?.groundTruthIou;
+        if (expectedIou != null) {
+          expect(
+            iou,
+            `IoU vs ground truth regressed (${iou} vs baseline ${expectedIou})`
+          ).toBeGreaterThanOrEqual(expectedIou * IOU_REGRESSION_TOLERANCE);
+        }
+      }
 
       // Quality gates for successful detections 
       expect(
