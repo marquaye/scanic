@@ -1,94 +1,106 @@
 # scanic-ml
 
-Optional ML assets for [scanic](https://github.com/marquaye/scanic)'s machine-learning
-document-corner detector. Installing or hosting this is **only** needed if you use
-`scanDocument(image, { detector: 'ml' })`. The classical scanic detector has no
-dependency on this package.
+Model weights for [scanic](https://github.com/marquaye/scanic)'s optional
+machine learning document corner detector. You only need this if you use
+`scanDocument(image, { detector: 'ml' })`, and even then usually not directly:
+scanic downloads the file from a CDN on first use. The classical scanic detector
+has no dependency on this package.
 
 ## What's in here
 
 | file | size | what |
 |---|---|---|
-| `dist/doccornernet_lean.ort` | ~1.9 MB | The corner-detection model, a channel-slimmed SimCC ([DocCornerNet](https://github.com/mapo80/DocCornerNet-CoordClass)), in ORT format. |
-| `dist/ort-wasm-simd-threaded.wasm` | ~1.5 MB | A **custom minimal** ONNX Runtime Web build (SIMD, pthread-capable) compiled with only the ~18 operators this model uses, ~88% smaller than stock ort-web (13 MB), same MLAS kernels. Runs on 1 thread by default; a cross-origin isolated host page can request more (see [Threads](#threads) below). |
-| `dist/ort-wasm-simd-threaded.mjs` | ~19 KB | The emscripten loader (named for what `onnxruntime-web`'s JS expects). |
+| `dist/doccornernet_lean.bin` | 1.74 MB | The weights of the corner detection model, a channel slimmed SimCC network ([DocCornerNet](https://github.com/mapo80/DocCornerNet-CoordClass)) |
+| `MODEL_CARD.md` | | The model's input and output, accuracy, speed and provenance |
+| `README.md` | | This file |
 
-These are served from a CDN by default (jsDelivr mirrors npm), so most users never
-install this package directly. Scanic fetches the assets at runtime:
+`doccornernet_lean.bin` is a flat array of little endian float32 values with
+batch norm already folded into the convolutions, laid out for scanic's own
+WebAssembly inference engine. It is not an ONNX or ORT model and cannot be
+loaded by other runtimes. It is generated from the source ONNX model by
+[`wasm_nn/tools/convert.py`](https://github.com/marquaye/scanic/blob/main/wasm_nn/tools/convert.py)
+in the scanic repository.
 
-```
-https://cdn.jsdelivr.net/npm/scanic-ml@<version>/dist/
-```
+The inference engine itself ships inside scanic, so this package contains no
+wasm and no JavaScript.
 
 ## Usage
 
-You generally don't import this package. You point scanic's ML detector at it:
+You generally don't import this package. Scanic fetches the weights at runtime
+from jsDelivr, which mirrors npm:
+
+```
+https://cdn.jsdelivr.net/npm/scanic-ml@0.3.0/dist/doccornernet_lean.bin
+```
 
 ```js
 import { scanDocument } from 'scanic';
-// ESM build bundles the ONNX Runtime JS. No extra install needed.
 
 const result = await scanDocument(image, { detector: 'ml' });
 // result.corners, result.score (P(document present))
 ```
 
-To self-host (e.g. offline, or to avoid the CDN), install this package and serve
-`dist/` from your own origin:
+### Self hosting
+
+To work offline or without the CDN, install this package, serve
+`dist/doccornernet_lean.bin` from your own origin and point scanic at the
+folder:
 
 ```js
 await scanDocument(image, {
   detector: 'ml',
-  ml: { assetBaseUrl: '/assets/scanic-ml/' } // contains the files above
+  ml: { assetBaseUrl: '/assets/scanic-ml/' } // serves doccornernet_lean.bin
 });
 ```
+
+You can also give the full URL of the file with `ml.modelUrl`, or pass its
+contents as a `Uint8Array` or `ArrayBuffer` with `ml.modelBytes`.
+
+Use the scanic-ml version that matches your scanic release. A weights file of
+the wrong size fails with an error that says so.
+
+### Upgrading from scanic-ml 0.2 or older
+
+Earlier versions shipped `doccornernet_lean.ort` with a custom ONNX Runtime
+build (`ort-wasm-simd-threaded.wasm` and `ort-wasm-simd-threaded.mjs`). Scanic
+no longer uses ONNX Runtime, so those files are gone. If you self host, replace
+them with `doccornernet_lean.bin` from this version. If you installed
+`onnxruntime-web` only for scanic, you can remove it.
 
 ## Threads
 
-There is one wasm build, compiled with pthread support. It runs on 1 thread by
-default (works anywhere, no special headers). Opt into more threads with
-`threaded: true`:
+The engine runs on several threads (`min(cores, 4)`, at least 2) wherever they
+work, and on 1 thread everywhere else. You do not have to set anything.
 
-```js
-await scanDocument(image, {
-  detector: 'ml',
-  ml: { threaded: true } // same assets, defaults to 4 threads
-});
-```
+- **Node**: threads always work. They run on `worker_threads` and never keep the
+  process alive.
+- **Browsers**: threads need `SharedArrayBuffer`, so the page has to be
+  [cross origin isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated)
+  (`Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp` or `credentialless`). They also
+  need WebAssembly relaxed SIMD, so Safari runs on 1 thread.
+- **Content Security Policy**: the workers start from a Blob URL, so a CSP has
+  to allow `worker-src blob:`. Without it scanic still works, at single thread
+  speed.
 
-Running on more than 1 thread needs the host page to be
-[cross origin isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated)
-(`COOP: same-origin` + `COEP: require-corp` response headers) for
-`SharedArrayBuffer` to be available; without that it falls back to running on
-1 thread (same wasm, no error), so requesting it speculatively is safe. Running
-this build on 1 thread costs about 4% versus a hypothetical dedicated
-single-thread build, noise-level in absolute terms (see `MODEL_CARD.md`).
+Results are bit identical at every thread count. To choose the count yourself,
+pass `ml: { numThreads }` (1 to 8). See the
+[ML detection guide](https://marquaye.github.io/scanic/guide/ml-detection#threads-advanced)
+for details and timings.
 
-Multi-threading roughly halves inference time (see `MODEL_CARD.md`): about 1.8x
-in Node and 2.1x in a cross-origin-isolated browser at 4 threads. The gain is on
-the ML inference step. The end-to-end `detectDocumentMl` call improves less,
-about 1.1x, because canvas preprocessing runs single-threaded. So it is a clear
-win when inference dominates (repeated scans, larger inputs) and a modest one
-for a single one-off scan.
+## Reproducing the weights
 
-## Version pinning
-
-The wasm is built from ONNX Runtime **v1.27.0**. The `onnxruntime-web` JS peer
-dependency must be **1.27.x**, the JS/wasm ABI is version-locked. The `.ort`
-model format is likewise tied to that runtime.
-
-## Reproducing the assets
-
-The build is fully scripted and pinned, see [`build/`](./build). It converts the
-source `.onnx` to `.ort`, clones ORT v1.27.0, and compiles the minimal
-pthread-capable wasm:
+From the scanic repository, with Python, `onnx` and `numpy` installed:
 
 ```bash
-docker build -t scanic-ml-build scanic-ml/build
-docker run --rm \
-  -v "$PWD/scanic-ml:/work" \
-  -v "$PWD/scripts/ml-spike/model:/model:ro" \
-  scanic-ml-build
+python wasm_nn/tools/convert.py
 ```
+
+This reads `scripts/ml-spike/model/doccornernet_lean.onnx` and rewrites
+`scanic-ml/dist/doccornernet_lean.bin`. For an unchanged model the file comes
+out byte identical. See
+[`wasm_nn/README.md`](https://github.com/marquaye/scanic/blob/main/wasm_nn/README.md)
+for the layout.
 
 See [`MODEL_CARD.md`](./MODEL_CARD.md) for the model's I/O contract, accuracy, and
 provenance.

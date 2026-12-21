@@ -17,16 +17,40 @@ describe.skipIf(!existsSync(distEntry))('dist/scanic.js', () => {
     );
   });
 
-  // Regression test for: "Module not found: Error: Can't resolve 'ort.wasm.min.mjs'
-  // in '.../node_modules/scanic/dist'" — reported against CRA/Next.js (webpack)
-  // consumers using scanic for CLASSICAL-ONLY detection (no `detector: 'ml'` usage
-  // at all). Without the webpackIgnore comment checked above, webpack statically
-  // follows the lazy `import('./mlDetector.js')` into the ORT chunk at COMPILE
-  // TIME regardless of whether that code path ever runs, can't resolve the
-  // CDN-only ort.wasm.min.mjs loader, and also raises a "Critical dependency: the
-  // request of a dependency is an expression" warning (which CRA's `CI=true`
-  // build treats as fatal). The comment-presence check above is a fast proxy for
-  // this, but only an actual webpack build proves consumers aren't broken.
+  it('lists every chunk the bundles load in the package files', () => {
+    const distDir = path.dirname(distEntry);
+    const pkg = JSON.parse(readFileSync(path.resolve(distDir, '..', 'package.json'), 'utf8'));
+    const patterns = pkg.files.map((entry) => new RegExp(`^${entry.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`));
+    const isPacked = (file) => patterns.some((pattern) => pattern.test(`dist/${file}`));
+
+    // Follow the relative dynamic imports from both entry bundles.
+    const pending = ['scanic.js', 'scanic.umd.cjs'];
+    const seen = new Set();
+    while (pending.length) {
+      const file = pending.pop();
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const code = readFileSync(path.join(distDir, file), 'utf8');
+      for (const [, specifier] of code.matchAll(/import\(\s*(?:\/\*[^*]*\*\/\s*)*"\.\/([^"]+)"\s*\)/g)) {
+        pending.push(specifier);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(3);
+    for (const file of seen) {
+      expect(existsSync(path.join(distDir, file)), `dist/${file} is imported but missing`).toBe(true);
+      expect(isPacked(file), `dist/${file} is loaded at run time but not in package.json "files"`).toBe(true);
+    }
+  });
+
+  // Regression test for a webpack failure reported by CRA/Next.js users doing
+  // classical only detection (issue: "Can't resolve 'ort.wasm.min.mjs'", from the
+  // time the ML chunk used ONNX Runtime). Without the webpackIgnore comment
+  // checked above, webpack follows the lazy `import('./mlDetector.js')` at compile
+  // time whether or not that code path ever runs, pulls the ML chunk and its
+  // engine builds into the app, and can raise a "Critical dependency: the request
+  // of a dependency is an expression" warning, which CRA's `CI=true` build treats
+  // as fatal. The comment check above is a fast proxy; only an actual webpack
+  // build proves consumers are not broken.
   it('bundles a classical-only consumer through webpack without a resolution error', async () => {
     const tmpDir = mkdtempSync(path.join(tmpdir(), 'scanic-webpack-'));
     const entryFile = path.join(tmpDir, 'entry.js');

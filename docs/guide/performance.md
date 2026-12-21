@@ -26,10 +26,13 @@ Scanic uses a **hybrid JavaScript + WebAssembly** approach:
 
 The perspective warp uses a **per-pixel bilinear inverse-map**: for each output
 pixel, the inverse perspective matrix locates the corresponding source
-coordinate, which is then bilinearly sampled directly via `ImageData`. This
-completes in roughly **10ms**, versus 500ms+ for a naive forward per-pixel loop
-and versus the older GPU/Canvas triangle-subdivision approach it replaced,
-which also had visible seam artifacts.
+coordinate, which is then bilinearly sampled. The warp runs in WebAssembly with
+SIMD. Large outputs are split into horizontal bands that up to 4 worker threads
+warp at the same time (Web Workers in browsers, `worker_threads` in Node); this
+needs no cross-origin isolation. In browsers, the workers start from a Blob URL,
+so a Content Security Policy has to allow `worker-src blob:` for them. Without
+it, or without workers, the same warp runs on the calling thread and gives the
+same pixels. The JavaScript warp remains the fallback without WebAssembly.
 
 ## Tuning tips
 

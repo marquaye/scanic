@@ -39,28 +39,9 @@ function groundTruthSavePlugin() {
   };
 }
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
   base: './',
   plugins: [groundTruthSavePlugin()],
-  // Only applied for the dev server (mode !== 'test'), not for Vitest: resolve
-  // bare `onnxruntime-web` to its wasm-only "extern-wasm" flavour (same
-  // resolution scripts/build-lib.mjs uses for the published ES build). The
-  // default full package entry expects a `.jsep.` (WebGPU-capable) wasm+loader
-  // pair that our custom minimal scanic-ml build doesn't ship, and fails with
-  // "no available backend found" in a real browser. mlDetector.test.js /
-  // baseline.ml.test.js run in Node and don't hit this path, so they're
-  // unaffected by keeping this dev-only.
-  resolve: mode === 'test' ? undefined : {
-    alias: [{ find: /^onnxruntime-web$/, replacement: 'onnxruntime-web/wasm' }],
-    conditions: [
-      'onnxruntime-web-use-extern-wasm',
-      'module',
-      'browser',
-      'production',
-      'import',
-      'default'
-    ]
-  },
   build: {
     lib: {
       entry: './src/index.js',
@@ -69,14 +50,9 @@ export default defineConfig(({ mode }) => ({
       formats: ['es', 'umd']
     },
     outDir: 'dist',
+    // The canonical library build is `npm run build` (scripts/build-lib.mjs).
+    // This config is the fallback for a bare `vite build` / preview.
     sourcemap: 'hidden',
-    rollupOptions: {
-      // NOTE: the canonical library build is `npm run build` (scripts/build-lib.mjs),
-      // which bundles onnxruntime-web into a lazy ESM chunk and keeps it external
-      // only for UMD. This config is the fallback for a bare `vite build` / preview
-      // and just keeps ORT external for both formats.
-      external: ['onnxruntime-web']
-    },
     minify: 'terser',
     terserOptions: {
       compress: {
@@ -98,4 +74,4 @@ export default defineConfig(({ mode }) => ({
   server: {
     open: './dev/debug.html'
   }
-}));
+});

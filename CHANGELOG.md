@@ -5,14 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] - 2026-12-21
+
+### Changed
+- **Breaking for self hosted ML assets: the ML detector runs on scanic's own WebAssembly inference engine instead of ONNX Runtime.** `scanDocument(image, { detector: 'ml' })` and its result are unchanged, and so is the model (DocCornerNet LEAN, fp32). The corners match the ONNX Runtime results to within 0.003 px. The engine ships inside scanic as three lazy chunks of which a page loads only the one it needs (28 to 37 KB gzipped together with the ML code), so the only other download is the weights file `doccornernet_lean.bin` (1.74 MB) from scanic-ml 0.3.0 on jsDelivr. If you self host the ML assets, serve `doccornernet_lean.bin` from scanic-ml 0.3.0 instead of the old `.ort` and `ort-wasm-simd-threaded` files; weights of the wrong size fail with an error that says so. If you installed `onnxruntime-web` only for scanic, you can remove it.
+- **The ML detector is faster.** On an Intel Core Ultra 7 155H laptop, inference in Chromium takes about 4.1 ms on 1 thread and 1.4 to 1.7 ms on 4 threads, against about 6 ms on 4 threads with ONNX Runtime. In Node a full ML detection takes about 6.5 ms on 1 thread and about 3.3 ms on 4 threads (was about 16 ms and about 9 ms). The weights download while the engine compiles and its worker threads start, so a cold start (fetch, compile, first result) takes about 32 to 39 ms in Chromium from a local server (was 90 to 106 ms with ONNX Runtime). Results are bit identical at every thread count.
+- **ML threads no longer depend on the first session**: each thread count gets its own engine (about 10 MB of shared memory), so a later call can use a different `numThreads` instead of reusing the count of the first one. In browsers the worker threads start from a Blob URL, so a Content Security Policy needs `worker-src blob:` for threads; without it scanic runs on 1 thread with the same results. Threads also need WebAssembly relaxed SIMD, so Safari runs on 1 thread, on a plain SIMD build whose results agree to within 1e-4. The ML detector needs WebAssembly SIMD.
+- **The UMD build gets ML without extra setup**: it loads the ML code on first use from `scanic-mlDetector.js` and one `scanic-wasm_nn_<build>_base64.js` engine build, which the npm package ships next to `scanic.umd.cjs`. Adding `onnxruntime-web` to the page is no longer needed.
+- **ML preprocessing runs in WebAssembly**: the engine takes the 224x224 RGBA pixels and normalizes them itself.
+- **Classical detection is about 6x faster**: about 9 ms instead of about 55 ms on the same laptop in Node. Blur, gradients, non-maximum suppression, hysteresis and grayscale conversion use SIMD, the cascade computes blur, gradients and non-maximum suppression once per frame instead of once per pass, grayscale conversion runs inside the WebAssembly frame, and contours are traced in place by a Suzuki tracer that follows every border exactly once instead of tracing large borders many times. Mean IoU on the 17 test images improved from 0.77 to 0.81 and mean corner error dropped from 205 px to 87 px.
+- **Extraction uses a WebAssembly perspective warp**, in `extractDocument` and in scans with `mode: 'extract'`. It blends two pixels at a time in 16-bit fixed point (Q15 weights), so a channel can differ by at most 1 from the JavaScript warp, which remains the fallback without WebAssembly. Large outputs are warped in horizontal bands on up to 4 worker threads (Web Workers in browsers, `worker_threads` in Node, with no cross-origin isolation needed). In browsers, a Content Security Policy needs `worker-src blob:` for the workers; without it the warp runs on the calling thread with the same pixels. The workers make extraction about 1.75x faster than the WebAssembly warp on one thread, with identical pixels.
+- **The Node.js guide uses `@napi-rs/canvas` instead of `canvas`**: it ships prebuilt binaries, is what jsdom 31 and newer use for `<canvas>`, and is built on Skia like Chrome. The test suite runs on it too, with jsdom 31, and the classical baseline was regenerated: results now match Chrome exactly on 12 of the 17 test images.
+
+### Deprecated
+- **`ml.wasmPaths` is ignored**: the engine is bundled, so there is no wasm to locate. It is still accepted so existing calls keep working.
+
+### Removed
+- **`onnxruntime-web` is no longer a dependency**, and scanic-ml 0.3.0 no longer ships `doccornernet_lean.ort`, `ort-wasm-simd-threaded.wasm` or `ort-wasm-simd-threaded.mjs`.
 
 ### Fixed
 - **A `@napi-rs/canvas` Canvas passed as input crashed** with "parameter 1 is not of type 'ImageData'": it has a `data()` method, so it was mistaken for `ImageData`. ImageData is now recognised by its pixel array.
+- **`lowThreshold: null` and `highThreshold: null` found no document**: null was not treated as unset, so detection ran with no usable thresholds. Null now means the same as leaving the option out.
+- **The type of `result.contour` was wrong**: `scanic.d.ts` declared it as `Point[]`, but it has always been an object with `id`, `points`, `isOuter`, `area` and `boundingBox`. It is now typed as `DetectedContour`. Its points are in the coordinates of the downscaled image that detection runs on, not of the input image.
 - **The corner editor sized itself from an `<img>`'s rendered width** when the image was scaled by CSS, so it did not match the detected corners. It now uses the intrinsic size, like detection does.
-
-### Changed
-- **The Node.js guide uses `@napi-rs/canvas` instead of `canvas`**: it ships prebuilt binaries, is what jsdom 31 and newer use for `<canvas>`, and is built on Skia like Chrome. The test suite runs on it too, with jsdom 31, and the classical baseline was regenerated: results now match Chrome exactly on 12 of the 17 test images.
 
 ## [1.8.0] - 2026-11-17
 

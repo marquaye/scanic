@@ -1,0 +1,6 @@
+[build]
+target = "wasm32-unknown-unknown"
+
+[target.wasm32-unknown-unknown]
+# The kernels use almost no stack. A small stack keeps the initial memory small.
+rustflags = ["-C", "link-arg=-zstack-size=65536"]

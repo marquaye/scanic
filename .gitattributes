@@ -12,3 +12,4 @@
 *.wasm  binary
 *.onnx  binary
 *.ort   binary
+*.bin   binary

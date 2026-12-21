@@ -84,7 +84,7 @@ interface ScannerResult {
   score?: number | null          // P(document present), ML detector only
   corners: CornerPoints | null   // { topLeft, topRight, bottomRight, bottomLeft }
   output: HTMLCanvasElement | ImageData | string | null  // warped image (extract mode; an OffscreenCanvas in a Web Worker)
-  contour: Point[] | null        // raw detection points
+  contour: DetectedContour | null  // { id, points, isOuter, area, boundingBox } in processing image pixels
   debug: any | null              // intermediate steps (when debug: true)
   timings: { step: string; ms: string }[]  // performance breakdown
 }

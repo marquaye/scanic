@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "generatedAt": "2026-11-17T17:31:11.619Z",
+  "generatedAt": "2026-12-21T21:45:12.838Z",
   "detector": "classical",
   "scannerOptions": {
     "maxProcessingDimension": 800
@@ -13,11 +13,11 @@
     "totalImages": 17,
     "detectSuccesses": 17,
     "extractSuccesses": 17,
-    "avgDetectMs": 48.72,
-    "avgExtractMs": 114.51,
+    "avgDetectMs": 18.26,
+    "avgExtractMs": 40.82,
     "groundTruthImages": 17,
-    "avgGroundTruthIou": 0.77,
-    "avgGroundTruthCornerErrorPx": 204.87
+    "avgGroundTruthIou": 0.81,
+    "avgGroundTruthCornerErrorPx": 87.21
   },
   "cases": [
     {
@@ -30,70 +30,70 @@
         "success": true,
         "corners": {
           "topLeft": {
-            "x": 446,
-            "y": 0
+            "x": 330,
+            "y": 117
           },
           "topRight": {
-            "x": 446,
-            "y": 4
+            "x": 599,
+            "y": 0
           },
           "bottomRight": {
-            "x": 591,
-            "y": 446
+            "x": 631,
+            "y": 75
           },
           "bottomLeft": {
-            "x": 97,
-            "y": 639
+            "x": 417,
+            "y": 231
           }
         },
-        "totalMs": 89.55,
+        "totalMs": 14.4,
         "timings": {
-          "Image Prep + Scale + Gray": 3.28,
-          "Adaptive Thresholds": 4.33,
-          "Edge Processing (WASM)": 13.72,
-          "Find Contours": 10.25,
-          "Corner Detection": 3.44,
-          "Edge Processing (WASM) (connect-edges)": 13.82,
-          "Find Contours (connect-edges)": 4.4,
-          "Corner Detection (connect-edges)": 1.7,
-          "Edge Processing (WASM) (no-dilation)": 12.53,
-          "Find Contours (no-dilation)": 4.4,
+          "Image Prep + Scale + Gray": 1.06,
+          "Adaptive Thresholds": 0.57,
+          "Edge Processing (WASM)": 3.43,
+          "Find Contours": 1.48,
+          "Corner Detection": 0.95,
+          "Edge Processing (WASM) (connect-edges)": 0.26,
+          "Find Contours (connect-edges)": 0.83,
+          "Corner Detection (connect-edges)": 0.63,
+          "Edge Processing (WASM) (no-dilation)": 0.01,
+          "Find Contours (no-dilation)": 2.13,
           "Corner Detection (no-dilation)": 0.01,
-          "Edge Processing (WASM) (fixed-mid-thresholds)": 12.23,
-          "Find Contours (fixed-mid-thresholds)": 2.55,
-          "Corner Detection (fixed-mid-thresholds)": 2.56
+          "Edge Processing (WASM) (fixed-mid-thresholds)": 0.92,
+          "Find Contours (fixed-mid-thresholds)": 0.98,
+          "Corner Detection (fixed-mid-thresholds)": 0.36
         }
       },
       "extract": {
         "success": true,
-        "outputWidth": 530,
-        "outputHeight": 728,
-        "totalMs": 96.61,
+        "outputWidth": 293,
+        "outputHeight": 143,
+        "totalMs": 20.7,
         "timings": {
-          "Image Prep + Scale + Gray": 1.57,
-          "Adaptive Thresholds": 2.31,
-          "Edge Processing (WASM)": 13.6,
-          "Find Contours": 7.16,
-          "Corner Detection": 1.5,
-          "Edge Processing (WASM) (connect-edges)": 12.86,
-          "Find Contours (connect-edges)": 5.88,
-          "Corner Detection (connect-edges)": 3.07,
-          "Edge Processing (WASM) (no-dilation)": 11.41,
-          "Find Contours (no-dilation)": 3.69,
+          "Image Prep + Scale + Gray": 1.19,
+          "Adaptive Thresholds": 0.58,
+          "Edge Processing (WASM)": 4.63,
+          "Find Contours": 1.35,
+          "Corner Detection": 1.12,
+          "Edge Processing (WASM) (connect-edges)": 0.31,
+          "Find Contours (connect-edges)": 0.84,
+          "Corner Detection (connect-edges)": 0.76,
+          "Edge Processing (WASM) (no-dilation)": 0,
+          "Find Contours (no-dilation)": 1.76,
           "Corner Detection (no-dilation)": 0.01,
-          "Edge Processing (WASM) (fixed-mid-thresholds)": 12.53,
-          "Find Contours (fixed-mid-thresholds)": 3.6,
-          "Corner Detection (fixed-mid-thresholds)": 1.73,
-          "Perspective Transform": 15.26,
+          "Edge Processing (WASM) (fixed-mid-thresholds)": 0.58,
+          "Find Contours (fixed-mid-thresholds)": 0.78,
+          "Corner Detection (fixed-mid-thresholds)": 0.24,
+          "Perspective Transform": 4.7,
           "Output Conversion": 0.06
         },
         "artifact": "0123.extracted.png"
       },
       "metrics": {
-        "documentCoverageRatio": 0.3,
-        "detectionConfidence": 0.16,
-        "groundTruthIou": 0.41,
-        "groundTruthCornerErrorPx": 219.22
+        "documentCoverageRatio": 0.08,
+        "detectionConfidence": 0.34,
+        "groundTruthIou": 0.01,
+        "groundTruthCornerErrorPx": 331.02
       }
     },
     {
@@ -122,33 +122,33 @@
             "y": 453
           }
         },
-        "totalMs": 59.8,
+        "totalMs": 11.36,
         "timings": {
-          "Image Prep + Scale + Gray": 1.29,
-          "Adaptive Thresholds": 2.13,
-          "Edge Processing (WASM)": 13.84,
-          "Find Contours": 20.17,
-          "Corner Detection": 6.17,
-          "Edge Processing (WASM) (connect-edges)": 12.56,
-          "Find Contours (connect-edges)": 2.58,
-          "Corner Detection (connect-edges)": 0.77
+          "Image Prep + Scale + Gray": 1.42,
+          "Adaptive Thresholds": 0.75,
+          "Edge Processing (WASM)": 4.66,
+          "Find Contours": 1.05,
+          "Corner Detection": 1.51,
+          "Edge Processing (WASM) (connect-edges)": 0.28,
+          "Find Contours (connect-edges)": 0.86,
+          "Corner Detection (connect-edges)": 0.43
         }
       },
       "extract": {
         "success": true,
         "outputWidth": 519,
         "outputHeight": 657,
-        "totalMs": 67.97,
+        "totalMs": 79.45,
         "timings": {
-          "Image Prep + Scale + Gray": 1.52,
-          "Adaptive Thresholds": 2.19,
-          "Edge Processing (WASM)": 12.63,
-          "Find Contours": 18.12,
-          "Corner Detection": 5.66,
-          "Edge Processing (WASM) (connect-edges)": 13.24,
-          "Find Contours (connect-edges)": 2.11,
-          "Corner Detection (connect-edges)": 0.74,
-          "Perspective Transform": 11.5,
+          "Image Prep + Scale + Gray": 1.12,
+          "Adaptive Thresholds": 0.57,
+          "Edge Processing (WASM)": 3.37,
+          "Find Contours": 1.01,
+          "Corner Detection": 0.57,
+          "Edge Processing (WASM) (connect-edges)": 0.27,
+          "Find Contours (connect-edges)": 0.94,
+          "Corner Detection (connect-edges)": 1.36,
+          "Perspective Transform": 69.49,
           "Output Conversion": 0.01
         },
         "artifact": "0149_p-50-.extracted.png"
@@ -186,45 +186,45 @@
             "y": 460
           }
         },
-        "totalMs": 90.08,
+        "totalMs": 17.29,
         "timings": {
-          "Image Prep + Scale + Gray": 4.54,
-          "Adaptive Thresholds": 7.44,
-          "Edge Processing (WASM)": 14.62,
-          "Find Contours": 3.99,
-          "Corner Detection": 0.87,
-          "Edge Processing (WASM) (connect-edges)": 15.89,
-          "Find Contours (connect-edges)": 3.19,
-          "Corner Detection (connect-edges)": 2.33,
-          "Edge Processing (WASM) (no-dilation)": 14.05,
-          "Find Contours (no-dilation)": 4.86,
-          "Corner Detection (no-dilation)": 0.2,
-          "Edge Processing (WASM) (fixed-mid-thresholds)": 13.79,
-          "Find Contours (fixed-mid-thresholds)": 3.22,
-          "Corner Detection (fixed-mid-thresholds)": 0.74
+          "Image Prep + Scale + Gray": 3.92,
+          "Adaptive Thresholds": 0.66,
+          "Edge Processing (WASM)": 4.02,
+          "Find Contours": 1.54,
+          "Corner Detection": 0.74,
+          "Edge Processing (WASM) (connect-edges)": 0.57,
+          "Find Contours (connect-edges)": 1.06,
+          "Corner Detection (connect-edges)": 0.6,
+          "Edge Processing (WASM) (no-dilation)": 0,
+          "Find Contours (no-dilation)": 1.81,
+          "Corner Detection (no-dilation)": 0,
+          "Edge Processing (WASM) (fixed-mid-thresholds)": 0.92,
+          "Find Contours (fixed-mid-thresholds)": 0.77,
+          "Corner Detection (fixed-mid-thresholds)": 0.34
         }
       },
       "extract": {
         "success": true,
         "outputWidth": 232,
         "outputHeight": 89,
-        "totalMs": 82.68,
+        "totalMs": 16.83,
         "timings": {
-          "Image Prep + Scale + Gray": 3.1,
-          "Adaptive Thresholds": 3.02,
-          "Edge Processing (WASM)": 14.82,
-          "Find Contours": 3.71,
-          "Corner Detection": 0.79,
-          "Edge Processing (WASM) (connect-edges)": 14.48,
-          "Find Contours (connect-edges)": 2.77,
-          "Corner Detection (connect-edges)": 1.26,
-          "Edge Processing (WASM) (no-dilation)": 12.52,
-          "Find Contours (no-dilation)": 4.49,
-          "Corner Detection (no-dilation)": 0.23,
-          "Edge Processing (WASM) (fixed-mid-thresholds)": 13.11,
-          "Find Contours (fixed-mid-thresholds)": 3.86,
-          "Corner Detection (fixed-mid-thresholds)": 2.58,
-          "Perspective Transform": 1.34,
+          "Image Prep + Scale + Gray": 2.44,
+          "Adaptive Thresholds": 0.68,
+          "Edge Processing (WASM)": 3.98,
+          "Find Contours": 1.35,
+          "Corner Detection": 0.46,
+          "Edge Processing (WASM) (connect-edges)": 0.3,
+          "Find Contours (connect-edges)": 1.21,
+          "Corner Detection (connect-edges)": 0.88,
+          "Edge Processing (WASM) (no-dilation)": 0.01,
+          "Find Contours (no-dilation)": 2.04,
+          "Corner Detection (no-dilation)": 0,
+          "Edge Processing (WASM) (fixed-mid-thresholds)": 0.86,
+          "Find Contours (fixed-mid-thresholds)": 0.78,
+          "Corner Detection (fixed-mid-thresholds)": 0.38,
+          "Perspective Transform": 1.21,
           "Output Conversion": 0
         },
         "artifact": "1023-receipt.extracted.png"
@@ -262,45 +262,45 @@
             "y": 456
           }
         },
-        "totalMs": 65.46,
+        "totalMs": 11.15,
         "timings": {
-          "Image Prep + Scale + Gray": 1.39,
-          "Adaptive Thresholds": 4.38,
-          "Edge Processing (WASM)": 10.68,
-          "Find Contours": 3.09,
-          "Corner Detection": 1.09,
-          "Edge Processing (WASM) (connect-edges)": 12.74,
-          "Find Contours (connect-edges)": 2.97,
-          "Corner Detection (connect-edges)": 0.8,
-          "Edge Processing (WASM) (no-dilation)": 10.11,
-          "Find Contours (no-dilation)": 3.2,
-          "Corner Detection (no-dilation)": 0.21,
-          "Edge Processing (WASM) (fixed-mid-thresholds)": 11.45,
-          "Find Contours (fixed-mid-thresholds)": 1.88,
-          "Corner Detection (fixed-mid-thresholds)": 1.26
+          "Image Prep + Scale + Gray": 1.56,
+          "Adaptive Thresholds": 0.69,
+          "Edge Processing (WASM)": 3.39,
+          "Find Contours": 0.95,
+          "Corner Detection": 0.47,
+          "Edge Processing (WASM) (connect-edges)": 0.25,
+          "Find Contours (connect-edges)": 0.58,
+          "Corner Detection (connect-edges)": 0.38,
+          "Edge Processing (WASM) (no-dilation)": 0,
+          "Find Contours (no-dilation)": 1.29,
+          "Corner Detection (no-dilation)": 0,
+          "Edge Processing (WASM) (fixed-mid-thresholds)": 0.57,
+          "Find Contours (fixed-mid-thresholds)": 0.47,
+          "Corner Detection (fixed-mid-thresholds)": 0.26
         }
       },
       "extract": {
         "success": true,
         "outputWidth": 320,
         "outputHeight": 284,
-        "totalMs": 68.31,
+        "totalMs": 13.78,
         "timings": {
-          "Image Prep + Scale + Gray": 1.73,
-          "Adaptive Thresholds": 5.57,
-          "Edge Processing (WASM)": 11.64,
-          "Find Contours": 2.86,
-          "Corner Detection": 1,
-          "Edge Processing (WASM) (connect-edges)": 11.37,
-          "Find Contours (connect-edges)": 2.28,
-          "Corner Detection (connect-edges)": 1.76,
-          "Edge Processing (WASM) (no-dilation)": 9.6,
-          "Find Contours (no-dilation)": 4.37,
-          "Corner Detection (no-dilation)": 0.2,
-          "Edge Processing (WASM) (fixed-mid-thresholds)": 9.94,
-          "Find Contours (fixed-mid-thresholds)": 1.77,
-          "Corner Detection (fixed-mid-thresholds)": 1.16,
-          "Perspective Transform": 2.85,
+          "Image Prep + Scale + Gray": 1.51,
+          "Adaptive Thresholds": 0.57,
+          "Edge Processing (WASM)": 3.39,
+          "Find Contours": 0.88,
+          "Corner Detection": 0.46,
+          "Edge Processing (WASM) (connect-edges)": 0.27,
+          "Find Contours (connect-edges)": 0.54,
+          "Corner Detection (connect-edges)": 0.39,
+          "Edge Processing (WASM) (no-dilation)": 0,
+          "Find Contours (no-dilation)": 1.28,
+          "Corner Detection (no-dilation)": 0,
+          "Edge Processing (WASM) (fixed-mid-thresholds)": 0.47,
+          "Find Contours (fixed-mid-thresholds)": 0.48,
+          "Corner Detection (fixed-mid-thresholds)": 0.19,
+          "Perspective Transform": 3.14,
           "Output Conversion": 0
         },
         "artifact": "25_2.extracted.png"
@@ -322,70 +322,70 @@
         "success": true,
         "corners": {
           "topLeft": {
-            "x": 100.8,
-            "y": 413.28
+            "x": 1219.68,
+            "y": 982.8
           },
           "topRight": {
-            "x": 700.56,
-            "y": 0
+            "x": 2474.64,
+            "y": 1426.32
           },
           "bottomRight": {
-            "x": 3018.96,
-            "y": 3553.2
+            "x": 2207.52,
+            "y": 2948.4
           },
           "bottomLeft": {
-            "x": 15.12,
-            "y": 4026.96
+            "x": 1219.68,
+            "y": 2439.36
           }
         },
-        "totalMs": 104.5,
+        "totalMs": 44.94,
         "timings": {
-          "Image Prep + Scale + Gray": 11.95,
-          "Adaptive Thresholds": 2.56,
-          "Edge Processing (WASM)": 13.53,
-          "Find Contours": 17.6,
-          "Corner Detection": 2.82,
-          "Edge Processing (WASM) (connect-edges)": 14.33,
-          "Find Contours (connect-edges)": 3.73,
-          "Corner Detection (connect-edges)": 2.51,
-          "Edge Processing (WASM) (no-dilation)": 12.18,
-          "Find Contours (no-dilation)": 6.75,
-          "Corner Detection (no-dilation)": 0.23,
-          "Edge Processing (WASM) (fixed-mid-thresholds)": 12.96,
-          "Find Contours (fixed-mid-thresholds)": 2.2,
-          "Corner Detection (fixed-mid-thresholds)": 0.93
+          "Image Prep + Scale + Gray": 18.42,
+          "Adaptive Thresholds": 1.14,
+          "Edge Processing (WASM)": 7.52,
+          "Find Contours": 3.18,
+          "Corner Detection": 2.08,
+          "Edge Processing (WASM) (connect-edges)": 0.61,
+          "Find Contours (connect-edges)": 2.42,
+          "Corner Detection (connect-edges)": 0.78,
+          "Edge Processing (WASM) (no-dilation)": 0.01,
+          "Find Contours (no-dilation)": 2.69,
+          "Corner Detection (no-dilation)": 2.57,
+          "Edge Processing (WASM) (fixed-mid-thresholds)": 1.03,
+          "Find Contours (fixed-mid-thresholds)": 1.08,
+          "Corner Detection (fixed-mid-thresholds)": 0.83
         }
       },
       "extract": {
         "success": true,
-        "outputWidth": 3041,
-        "outputHeight": 4243,
-        "totalMs": 427.31,
+        "outputWidth": 1331,
+        "outputHeight": 1545,
+        "totalMs": 60.58,
         "timings": {
-          "Image Prep + Scale + Gray": 6.04,
-          "Adaptive Thresholds": 3.53,
-          "Edge Processing (WASM)": 15.25,
-          "Find Contours": 20.18,
-          "Corner Detection": 2.45,
-          "Edge Processing (WASM) (connect-edges)": 18.47,
-          "Find Contours (connect-edges)": 6.96,
-          "Corner Detection (connect-edges)": 2.85,
-          "Edge Processing (WASM) (no-dilation)": 12.74,
-          "Find Contours (no-dilation)": 6.14,
-          "Corner Detection (no-dilation)": 0.22,
-          "Edge Processing (WASM) (fixed-mid-thresholds)": 13.45,
-          "Find Contours (fixed-mid-thresholds)": 3.23,
-          "Corner Detection (fixed-mid-thresholds)": 1.62,
-          "Perspective Transform": 313.91,
-          "Output Conversion": 0.01
+          "Image Prep + Scale + Gray": 2.86,
+          "Adaptive Thresholds": 0.61,
+          "Edge Processing (WASM)": 4.16,
+          "Find Contours": 3.76,
+          "Corner Detection": 2.18,
+          "Edge Processing (WASM) (connect-edges)": 0.52,
+          "Find Contours (connect-edges)": 2.51,
+          "Corner Detection (connect-edges)": 4.82,
+          "Edge Processing (WASM) (no-dilation)": 0.01,
+          "Find Contours (no-dilation)": 2.22,
+          "Corner Detection (no-dilation)": 0.39,
+          "Edge Processing (WASM) (fixed-mid-thresholds)": 0.68,
+          "Find Contours (fixed-mid-thresholds)": 0.74,
+          "Corner Detection (fixed-mid-thresholds)": 0.55,
+          "Perspective Transform": 34.15,
+          "Output Conversion": 0
         },
         "artifact": "IMG_0445 2.extracted.png"
       },
       "metrics": {
-        "documentCoverageRatio": 0.57,
-        "detectionConfidence": 0.78,
-        "groundTruthIou": 0.22,
-        "groundTruthCornerErrorPx": 1489.45
+        "documentCoverageRatio": 0.14,
+        "detectionConfidence": 0.56,
+        "groundTruthIou": 0.69,
+        "groundTruthCornerErrorPx": 222.71
       }
     },
     {
@@ -414,27 +414,27 @@
             "y": 122
           }
         },
-        "totalMs": 2.44,
+        "totalMs": 1.14,
         "timings": {
-          "Image Prep + Scale + Gray": 1.23,
-          "Adaptive Thresholds": 0.14,
-          "Edge Processing (WASM)": 0.62,
-          "Find Contours": 0.23,
-          "Corner Detection": 0.16
+          "Image Prep + Scale + Gray": 0.52,
+          "Adaptive Thresholds": 0.05,
+          "Edge Processing (WASM)": 0.24,
+          "Find Contours": 0.11,
+          "Corner Detection": 0.12
         }
       },
       "extract": {
         "success": true,
         "outputWidth": 91,
         "outputHeight": 118,
-        "totalMs": 1.69,
+        "totalMs": 1.25,
         "timings": {
-          "Image Prep + Scale + Gray": 0.24,
-          "Adaptive Thresholds": 0.11,
-          "Edge Processing (WASM)": 0.6,
-          "Find Contours": 0.2,
-          "Corner Detection": 0.13,
-          "Perspective Transform": 0.37,
+          "Image Prep + Scale + Gray": 0.11,
+          "Adaptive Thresholds": 0.04,
+          "Edge Processing (WASM)": 0.2,
+          "Find Contours": 0.09,
+          "Corner Detection": 0.09,
+          "Perspective Transform": 0.67,
           "Output Conversion": 0
         },
         "artifact": "test-sized.extracted.png"
@@ -472,28 +472,28 @@
             "y": 531.3
           }
         },
-        "totalMs": 26.38,
+        "totalMs": 9.09,
         "timings": {
-          "Image Prep + Scale + Gray": 5.14,
-          "Adaptive Thresholds": 3.94,
-          "Edge Processing (WASM)": 13.01,
-          "Find Contours": 3.09,
-          "Corner Detection": 1.12
+          "Image Prep + Scale + Gray": 2.91,
+          "Adaptive Thresholds": 0.68,
+          "Edge Processing (WASM)": 3.78,
+          "Find Contours": 1.11,
+          "Corner Detection": 0.44
         }
       },
       "extract": {
         "success": true,
         "outputWidth": 503,
         "outputHeight": 499,
-        "totalMs": 33.96,
+        "totalMs": 15.13,
         "timings": {
-          "Image Prep + Scale + Gray": 4.25,
-          "Adaptive Thresholds": 3.95,
-          "Edge Processing (WASM)": 14.53,
-          "Find Contours": 4.32,
-          "Corner Detection": 0.71,
-          "Perspective Transform": 6.12,
-          "Output Conversion": 0.01
+          "Image Prep + Scale + Gray": 3.01,
+          "Adaptive Thresholds": 0.87,
+          "Edge Processing (WASM)": 4.83,
+          "Find Contours": 1.07,
+          "Corner Detection": 0.44,
+          "Perspective Transform": 4.64,
+          "Output Conversion": 0.03
         },
         "artifact": "test.extracted.png"
       },
@@ -530,28 +530,28 @@
             "y": 989.44
           }
         },
-        "totalMs": 25.7,
+        "totalMs": 10.86,
         "timings": {
-          "Image Prep + Scale + Gray": 2.28,
-          "Adaptive Thresholds": 2.41,
-          "Edge Processing (WASM)": 14.66,
-          "Find Contours": 5.16,
-          "Corner Detection": 1.08
+          "Image Prep + Scale + Gray": 3.09,
+          "Adaptive Thresholds": 0.78,
+          "Edge Processing (WASM)": 4.81,
+          "Find Contours": 1.27,
+          "Corner Detection": 0.59
         }
       },
       "extract": {
         "success": true,
         "outputWidth": 618,
         "outputHeight": 772,
-        "totalMs": 37.35,
+        "totalMs": 18.22,
         "timings": {
-          "Image Prep + Scale + Gray": 2.18,
-          "Adaptive Thresholds": 2.41,
-          "Edge Processing (WASM)": 15.15,
-          "Find Contours": 4.84,
-          "Corner Detection": 1.08,
-          "Perspective Transform": 11.6,
-          "Output Conversion": 0.01
+          "Image Prep + Scale + Gray": 2.36,
+          "Adaptive Thresholds": 0.66,
+          "Edge Processing (WASM)": 4.1,
+          "Find Contours": 1.6,
+          "Corner Detection": 1.55,
+          "Perspective Transform": 7.73,
+          "Output Conversion": 0
         },
         "artifact": "test10.extracted.png"
       },
@@ -572,64 +572,52 @@
         "success": true,
         "corners": {
           "topLeft": {
-            "x": 25,
+            "x": 26,
             "y": 19
           },
           "topRight": {
-            "x": 121,
-            "y": 18
+            "x": 118,
+            "y": 19
           },
           "bottomRight": {
-            "x": 140,
-            "y": 127
+            "x": 141,
+            "y": 124
           },
           "bottomLeft": {
-            "x": 10,
-            "y": 129
+            "x": 9,
+            "y": 127
           }
         },
-        "totalMs": 4.62,
+        "totalMs": 3.32,
         "timings": {
-          "Image Prep + Scale + Gray": 0.96,
-          "Adaptive Thresholds": 0.26,
-          "Edge Processing (WASM)": 1.04,
-          "Find Contours": 0.23,
-          "Corner Detection": 0.35,
-          "Edge Processing (WASM) (connect-edges)": 0.6,
-          "Find Contours (connect-edges)": 0.13,
-          "Corner Detection (connect-edges)": 0.09,
-          "Edge Processing (WASM) (no-dilation)": 0.5,
-          "Find Contours (no-dilation)": 0.24,
-          "Corner Detection (no-dilation)": 0.14
+          "Image Prep + Scale + Gray": 2.65,
+          "Adaptive Thresholds": 0.06,
+          "Edge Processing (WASM)": 0.28,
+          "Find Contours": 0.11,
+          "Corner Detection": 0.13
         }
       },
       "extract": {
         "success": true,
-        "outputWidth": 130,
-        "outputHeight": 111,
-        "totalMs": 4.84,
+        "outputWidth": 132,
+        "outputHeight": 109,
+        "totalMs": 2.4,
         "timings": {
-          "Image Prep + Scale + Gray": 0.32,
-          "Adaptive Thresholds": 0.26,
-          "Edge Processing (WASM)": 1.05,
-          "Find Contours": 0.36,
-          "Corner Detection": 0.61,
-          "Edge Processing (WASM) (connect-edges)": 0.62,
-          "Find Contours (connect-edges)": 0.12,
-          "Corner Detection (connect-edges)": 0.13,
-          "Edge Processing (WASM) (no-dilation)": 0.51,
-          "Find Contours (no-dilation)": 0.21,
-          "Corner Detection (no-dilation)": 0.06,
-          "Perspective Transform": 0.52,
+          "Image Prep + Scale + Gray": 0.36,
+          "Adaptive Thresholds": 0.13,
+          "Edge Processing (WASM)": 0.36,
+          "Find Contours": 0.11,
+          "Corner Detection": 0.11,
+          "Perspective Transform": 1.24,
           "Output Conversion": 0
         },
         "artifact": "test2-sized.extracted.png"
       },
       "metrics": {
-        "documentCoverageRatio": 0.55,
-        "detectionConfidence": 0.93,
-        "groundTruthIou": 0.97,
-        "groundTruthCornerErrorPx": 1.96
+        "documentCoverageRatio": 0.53,
+        "detectionConfidence": 0.9,
+        "groundTruthIou": 0.95,
+        "groundTruthCornerErrorPx": 2.41
       }
     },
     {
@@ -642,64 +630,52 @@
         "success": true,
         "corners": {
           "topLeft": {
-            "x": 200,
-            "y": 180
+            "x": 206,
+            "y": 188
           },
           "topRight": {
-            "x": 970,
-            "y": 190
+            "x": 962,
+            "y": 200
           },
           "bottomRight": {
-            "x": 1146,
-            "y": 1358
+            "x": 1136,
+            "y": 1354
           },
           "bottomLeft": {
-            "x": 56,
-            "y": 1376
+            "x": 58,
+            "y": 1370
           }
         },
-        "totalMs": 58.74,
+        "totalMs": 14.53,
         "timings": {
-          "Image Prep + Scale + Gray": 4.07,
-          "Adaptive Thresholds": 2.36,
-          "Edge Processing (WASM)": 14.09,
-          "Find Contours": 2.81,
-          "Corner Detection": 0.66,
-          "Edge Processing (WASM) (connect-edges)": 13.29,
-          "Find Contours (connect-edges)": 4.19,
-          "Corner Detection (connect-edges)": 1.97,
-          "Edge Processing (WASM) (no-dilation)": 10.68,
-          "Find Contours (no-dilation)": 4.21,
-          "Corner Detection (no-dilation)": 0.29
+          "Image Prep + Scale + Gray": 6.17,
+          "Adaptive Thresholds": 0.66,
+          "Edge Processing (WASM)": 5.39,
+          "Find Contours": 1.4,
+          "Corner Detection": 0.66
         }
       },
       "extract": {
         "success": true,
-        "outputWidth": 1090,
-        "outputHeight": 1205,
-        "totalMs": 88.63,
+        "outputWidth": 1078,
+        "outputHeight": 1191,
+        "totalMs": 17.14,
         "timings": {
-          "Image Prep + Scale + Gray": 1.5,
-          "Adaptive Thresholds": 2.5,
-          "Edge Processing (WASM)": 12.15,
-          "Find Contours": 2.83,
-          "Corner Detection": 0.34,
-          "Edge Processing (WASM) (connect-edges)": 14.2,
-          "Find Contours (connect-edges)": 3.97,
-          "Corner Detection (connect-edges)": 1.17,
-          "Edge Processing (WASM) (no-dilation)": 13.12,
-          "Find Contours (no-dilation)": 3.94,
-          "Corner Detection (no-dilation)": 0.64,
-          "Perspective Transform": 32.1,
-          "Output Conversion": 0.01
+          "Image Prep + Scale + Gray": 0.97,
+          "Adaptive Thresholds": 0.74,
+          "Edge Processing (WASM)": 4.02,
+          "Find Contours": 0.85,
+          "Corner Detection": 0.38,
+          "Perspective Transform": 10.04,
+          "Output Conversion": 0
         },
         "artifact": "test2.extracted.png"
       },
       "metrics": {
-        "documentCoverageRatio": 0.57,
-        "detectionConfidence": 0.93,
-        "groundTruthIou": 0.98,
-        "groundTruthCornerErrorPx": 8.15
+        "documentCoverageRatio": 0.56,
+        "detectionConfidence": 0.92,
+        "groundTruthIou": 0.99,
+        "groundTruthCornerErrorPx": 4.82
       }
     },
     {
@@ -712,52 +688,52 @@
         "success": true,
         "corners": {
           "topLeft": {
-            "x": 305.44,
-            "y": 1208.48
+            "x": 278.88,
+            "y": 1175.28
           },
           "topRight": {
-            "x": 2496.64,
-            "y": 1181.92
+            "x": 2636.08,
+            "y": 1155.36
           },
           "bottomRight": {
-            "x": 2968.08,
-            "y": 4375.76
+            "x": 2981.36,
+            "y": 4402.32
           },
           "bottomLeft": {
-            "x": 73.04,
-            "y": 4435.52
+            "x": 33.2,
+            "y": 4462.08
           }
         },
-        "totalMs": 28.24,
+        "totalMs": 28.82,
         "timings": {
-          "Image Prep + Scale + Gray": 13.05,
-          "Adaptive Thresholds": 1.97,
-          "Edge Processing (WASM)": 9.99,
-          "Find Contours": 2.7,
-          "Corner Detection": 0.41
+          "Image Prep + Scale + Gray": 22.9,
+          "Adaptive Thresholds": 0.49,
+          "Edge Processing (WASM)": 3.02,
+          "Find Contours": 1.57,
+          "Corner Detection": 0.6
         }
       },
       "extract": {
         "success": true,
-        "outputWidth": 2896,
-        "outputHeight": 3235,
-        "totalMs": 241.55,
+        "outputWidth": 2949,
+        "outputHeight": 3296,
+        "totalMs": 111.11,
         "timings": {
-          "Image Prep + Scale + Gray": 2.01,
-          "Adaptive Thresholds": 2.39,
-          "Edge Processing (WASM)": 10.76,
-          "Find Contours": 3.1,
-          "Corner Detection": 0.42,
-          "Perspective Transform": 222.78,
+          "Image Prep + Scale + Gray": 2.95,
+          "Adaptive Thresholds": 0.84,
+          "Edge Processing (WASM)": 6.2,
+          "Find Contours": 1.62,
+          "Corner Detection": 0.64,
+          "Perspective Transform": 98.58,
           "Output Conversion": 0.01
         },
         "artifact": "test3.extracted.png"
       },
       "metrics": {
-        "documentCoverageRatio": 0.51,
-        "detectionConfidence": 0.91,
-        "groundTruthIou": 0.96,
-        "groundTruthCornerErrorPx": 48.59
+        "documentCoverageRatio": 0.55,
+        "detectionConfidence": 0.92,
+        "groundTruthIou": 0.98,
+        "groundTruthCornerErrorPx": 22.96
       }
     },
     {
@@ -786,27 +762,27 @@
             "y": 2370.48
           }
         },
-        "totalMs": 30.92,
+        "totalMs": 20.24,
         "timings": {
-          "Image Prep + Scale + Gray": 8.1,
-          "Adaptive Thresholds": 2.38,
-          "Edge Processing (WASM)": 13.94,
-          "Find Contours": 4.28,
-          "Corner Detection": 2.12
+          "Image Prep + Scale + Gray": 13.04,
+          "Adaptive Thresholds": 0.65,
+          "Edge Processing (WASM)": 4.2,
+          "Find Contours": 1.6,
+          "Corner Detection": 0.58
         }
       },
       "extract": {
         "success": true,
         "outputWidth": 2881,
         "outputHeight": 2178,
-        "totalMs": 171.16,
+        "totalMs": 59.43,
         "timings": {
-          "Image Prep + Scale + Gray": 3.13,
-          "Adaptive Thresholds": 3.66,
-          "Edge Processing (WASM)": 14.73,
-          "Find Contours": 4.54,
-          "Corner Detection": 1.17,
-          "Perspective Transform": 143.83,
+          "Image Prep + Scale + Gray": 3.18,
+          "Adaptive Thresholds": 0.7,
+          "Edge Processing (WASM)": 4.73,
+          "Find Contours": 1.49,
+          "Corner Detection": 0.41,
+          "Perspective Transform": 48.78,
           "Output Conversion": 0.01
         },
         "artifact": "test4.extracted.png"
@@ -844,27 +820,27 @@
             "y": 1729.92
           }
         },
-        "totalMs": 33.26,
+        "totalMs": 20.98,
         "timings": {
-          "Image Prep + Scale + Gray": 10.71,
-          "Adaptive Thresholds": 2.21,
-          "Edge Processing (WASM)": 14.48,
-          "Find Contours": 4.75,
-          "Corner Detection": 1
+          "Image Prep + Scale + Gray": 13.24,
+          "Adaptive Thresholds": 0.63,
+          "Edge Processing (WASM)": 5.22,
+          "Find Contours": 1.21,
+          "Corner Detection": 0.51
         }
       },
       "extract": {
         "success": true,
         "outputWidth": 2265,
         "outputHeight": 916,
-        "totalMs": 87.64,
+        "totalMs": 48.33,
         "timings": {
-          "Image Prep + Scale + Gray": 2.76,
-          "Adaptive Thresholds": 2.23,
-          "Edge Processing (WASM)": 18.27,
-          "Find Contours": 5.81,
-          "Corner Detection": 2.12,
-          "Perspective Transform": 56.37,
+          "Image Prep + Scale + Gray": 3.39,
+          "Adaptive Thresholds": 0.64,
+          "Edge Processing (WASM)": 4.36,
+          "Find Contours": 3.76,
+          "Corner Detection": 1.66,
+          "Perspective Transform": 34.23,
           "Output Conversion": 0.01
         },
         "artifact": "test5.extracted.png"
@@ -886,70 +862,58 @@
         "success": true,
         "corners": {
           "topLeft": {
-            "x": 85.68,
+            "x": 93.84,
             "y": 652.8
           },
           "topRight": {
-            "x": 1619.76,
-            "y": 493.68
+            "x": 1525.92,
+            "y": 408
           },
           "bottomRight": {
-            "x": 2374.56,
-            "y": 2337.84
+            "x": 2346,
+            "y": 2097.12
           },
           "bottomLeft": {
-            "x": 811.92,
-            "y": 2782.56
+            "x": 816,
+            "y": 2774.4
           }
         },
-        "totalMs": 104.38,
+        "totalMs": 24.29,
         "timings": {
-          "Image Prep + Scale + Gray": 8.68,
-          "Adaptive Thresholds": 2.39,
-          "Edge Processing (WASM)": 15.73,
-          "Find Contours": 8.32,
-          "Corner Detection": 1.57,
-          "Edge Processing (WASM) (connect-edges)": 15.09,
-          "Find Contours (connect-edges)": 11.6,
-          "Corner Detection (connect-edges)": 4.49,
-          "Edge Processing (WASM) (no-dilation)": 14.21,
-          "Find Contours (no-dilation)": 6.22,
-          "Corner Detection (no-dilation)": 0.24,
-          "Edge Processing (WASM) (fixed-mid-thresholds)": 12.98,
-          "Find Contours (fixed-mid-thresholds)": 2,
-          "Corner Detection (fixed-mid-thresholds)": 0.6
+          "Image Prep + Scale + Gray": 12.96,
+          "Adaptive Thresholds": 1.59,
+          "Edge Processing (WASM)": 4.68,
+          "Find Contours": 1.97,
+          "Corner Detection": 0.66,
+          "Edge Processing (WASM) (connect-edges)": 0.3,
+          "Find Contours (connect-edges)": 1.14,
+          "Corner Detection (connect-edges)": 0.67
         }
       },
       "extract": {
         "success": true,
-        "outputWidth": 1625,
-        "outputHeight": 2250,
-        "totalMs": 181.49,
+        "outputWidth": 1673,
+        "outputHeight": 2241,
+        "totalMs": 63.68,
         "timings": {
-          "Image Prep + Scale + Gray": 2.33,
-          "Adaptive Thresholds": 2.37,
-          "Edge Processing (WASM)": 14.08,
-          "Find Contours": 6.94,
-          "Corner Detection": 1.33,
-          "Edge Processing (WASM) (connect-edges)": 18.7,
-          "Find Contours (connect-edges)": 8.82,
-          "Corner Detection (connect-edges)": 2.34,
-          "Edge Processing (WASM) (no-dilation)": 12.53,
-          "Find Contours (no-dilation)": 7.5,
-          "Corner Detection (no-dilation)": 0.22,
-          "Edge Processing (WASM) (fixed-mid-thresholds)": 12.7,
-          "Find Contours (fixed-mid-thresholds)": 1.99,
-          "Corner Detection (fixed-mid-thresholds)": 0.61,
-          "Perspective Transform": 88.8,
-          "Output Conversion": 0.01
+          "Image Prep + Scale + Gray": 2.87,
+          "Adaptive Thresholds": 0.64,
+          "Edge Processing (WASM)": 4.37,
+          "Find Contours": 2.28,
+          "Corner Detection": 1.17,
+          "Edge Processing (WASM) (connect-edges)": 0.3,
+          "Find Contours (connect-edges)": 1.14,
+          "Corner Detection (connect-edges)": 0.54,
+          "Perspective Transform": 50.1,
+          "Output Conversion": 0
         },
         "artifact": "test6.extracted.png"
       },
       "metrics": {
-        "documentCoverageRatio": 0.41,
-        "detectionConfidence": 0.61,
-        "groundTruthIou": 0.9,
-        "groundTruthCornerErrorPx": 93.11
+        "documentCoverageRatio": 0.4,
+        "detectionConfidence": 0.84,
+        "groundTruthIou": 0.99,
+        "groundTruthCornerErrorPx": 10.63
       }
     },
     {
@@ -966,48 +930,66 @@
             "y": 326.4
           },
           "topRight": {
-            "x": 1995.12,
-            "y": 265.2
+            "x": 1444.32,
+            "y": 216.24
           },
           "bottomRight": {
-            "x": 2048.16,
-            "y": 726.24
+            "x": 2256.24,
+            "y": 3259.92
           },
           "bottomLeft": {
-            "x": 220.32,
-            "y": 1982.88
+            "x": 134.64,
+            "y": 3153.84
           }
         },
-        "totalMs": 32.99,
+        "totalMs": 29.86,
         "timings": {
-          "Image Prep + Scale + Gray": 10.76,
-          "Adaptive Thresholds": 2.26,
-          "Edge Processing (WASM)": 14.65,
-          "Find Contours": 4.62,
-          "Corner Detection": 0.6
+          "Image Prep + Scale + Gray": 15.53,
+          "Adaptive Thresholds": 0.64,
+          "Edge Processing (WASM)": 3.8,
+          "Find Contours": 1.42,
+          "Corner Detection": 0.35,
+          "Edge Processing (WASM) (connect-edges)": 0.3,
+          "Find Contours (connect-edges)": 1.13,
+          "Corner Detection (connect-edges)": 0.34,
+          "Edge Processing (WASM) (no-dilation)": 0,
+          "Find Contours (no-dilation)": 2.54,
+          "Corner Detection (no-dilation)": 0.43,
+          "Edge Processing (WASM) (fixed-mid-thresholds)": 1.37,
+          "Find Contours (fixed-mid-thresholds)": 0.61,
+          "Corner Detection (fixed-mid-thresholds)": 0.62
         }
       },
       "extract": {
         "success": true,
-        "outputWidth": 2218,
-        "outputHeight": 1661,
-        "totalMs": 121.61,
+        "outputWidth": 2124,
+        "outputHeight": 3150,
+        "totalMs": 68.7,
         "timings": {
-          "Image Prep + Scale + Gray": 2.72,
-          "Adaptive Thresholds": 2.32,
-          "Edge Processing (WASM)": 13.39,
-          "Find Contours": 4.55,
-          "Corner Detection": 0.56,
-          "Perspective Transform": 97.96,
-          "Output Conversion": 0.01
+          "Image Prep + Scale + Gray": 4.1,
+          "Adaptive Thresholds": 0.68,
+          "Edge Processing (WASM)": 4.08,
+          "Find Contours": 1.51,
+          "Corner Detection": 0.35,
+          "Edge Processing (WASM) (connect-edges)": 0.32,
+          "Find Contours (connect-edges)": 1.23,
+          "Corner Detection (connect-edges)": 1.19,
+          "Edge Processing (WASM) (no-dilation)": 0.01,
+          "Find Contours (no-dilation)": 2.21,
+          "Corner Detection (no-dilation)": 0.26,
+          "Edge Processing (WASM) (fixed-mid-thresholds)": 0.53,
+          "Find Contours (fixed-mid-thresholds)": 0.29,
+          "Corner Detection (fixed-mid-thresholds)": 0.21,
+          "Perspective Transform": 51.32,
+          "Output Conversion": 0
         },
         "artifact": "test7.extracted.png"
       },
       "metrics": {
-        "documentCoverageRatio": 0.23,
-        "detectionConfidence": 0.69,
-        "groundTruthIou": 0.33,
-        "groundTruthCornerErrorPx": 914.75
+        "documentCoverageRatio": 0.59,
+        "detectionConfidence": 0.85,
+        "groundTruthIou": 0.84,
+        "groundTruthCornerErrorPx": 180.43
       }
     },
     {
@@ -1036,27 +1018,27 @@
             "y": 2559.6
           }
         },
-        "totalMs": 36.94,
+        "totalMs": 27.98,
         "timings": {
-          "Image Prep + Scale + Gray": 8.54,
-          "Adaptive Thresholds": 2.68,
-          "Edge Processing (WASM)": 16.46,
-          "Find Contours": 7.62,
-          "Corner Detection": 1.53
+          "Image Prep + Scale + Gray": 14.99,
+          "Adaptive Thresholds": 0.79,
+          "Edge Processing (WASM)": 7.31,
+          "Find Contours": 3.81,
+          "Corner Detection": 0.63
         }
       },
       "extract": {
         "success": true,
         "outputWidth": 1928,
         "outputHeight": 2469,
-        "totalMs": 158.22,
+        "totalMs": 65.23,
         "timings": {
-          "Image Prep + Scale + Gray": 3.96,
-          "Adaptive Thresholds": 2.2,
-          "Edge Processing (WASM)": 17.91,
-          "Find Contours": 6.58,
-          "Corner Detection": 1.49,
-          "Perspective Transform": 125.99,
+          "Image Prep + Scale + Gray": 6.86,
+          "Adaptive Thresholds": 0.75,
+          "Edge Processing (WASM)": 7.49,
+          "Find Contours": 3.14,
+          "Corner Detection": 0.57,
+          "Perspective Transform": 46.25,
           "Output Conversion": 0.01
         },
         "artifact": "test8.extracted.png"
@@ -1094,28 +1076,28 @@
             "y": 2717.28
           }
         },
-        "totalMs": 34.3,
+        "totalMs": 20.16,
         "timings": {
-          "Image Prep + Scale + Gray": 7.72,
-          "Adaptive Thresholds": 2.39,
-          "Edge Processing (WASM)": 16.35,
-          "Find Contours": 3.49,
-          "Corner Detection": 4.22
+          "Image Prep + Scale + Gray": 14.07,
+          "Adaptive Thresholds": 0.63,
+          "Edge Processing (WASM)": 3.85,
+          "Find Contours": 0.79,
+          "Corner Detection": 0.56
         }
       },
       "extract": {
         "success": true,
         "outputWidth": 1207,
         "outputHeight": 1751,
-        "totalMs": 75.66,
+        "totalMs": 32.02,
         "timings": {
-          "Image Prep + Scale + Gray": 3.4,
-          "Adaptive Thresholds": 2.38,
-          "Edge Processing (WASM)": 14.9,
-          "Find Contours": 4.06,
-          "Corner Detection": 1.45,
-          "Perspective Transform": 49.39,
-          "Output Conversion": 0.01
+          "Image Prep + Scale + Gray": 3.22,
+          "Adaptive Thresholds": 0.95,
+          "Edge Processing (WASM)": 4.63,
+          "Find Contours": 1.36,
+          "Corner Detection": 0.69,
+          "Perspective Transform": 21.03,
+          "Output Conversion": 0
         },
         "artifact": "test9.extracted.png"
       },

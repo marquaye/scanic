@@ -1137,7 +1137,7 @@
     import { Scanner, scanDocument, extractDocument, createCornerEditor } from './scanic.js';
 
     const scanner = new Scanner();
-    // Dedicated instance used only to warm up the ML backend (ORT + model)
+    // Dedicated instance used only to warm up the ML engine (engine + weights)
     // ahead of time; its initialize() lazy-loads the same code-split chunk
     // scanDocument()/scanner.scan() use when { detector: 'ml' } is passed.
     const mlScanner = new Scanner({ detector: 'ml' });
@@ -1283,7 +1283,7 @@
       if (state) detectorHelp.classList.add(state);
     }
 
-    // Preload the ML model (ORT + weights) as soon as the backend is selected,
+    // Preload the ML engine and weights as soon as the backend is selected,
     // so the first scan is instant instead of paying the ~2MB fetch mid-flow.
     function preloadMlModel() {
       if (mlModelReady) return Promise.resolve();

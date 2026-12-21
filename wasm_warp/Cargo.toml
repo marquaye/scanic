@@ -1,0 +1,17 @@
+[package]
+name = "wasm_warp"
+version = "0.1.0"
+edition = "2021"
+
+# A standalone module without wasm-bindgen with its own memory, so a large
+# photo does not grow the memory of the main wasm_blur module for the rest of
+# the session. src/warpWasm.js instantiates it once per warp on the calling
+# thread, or once per worker of its warp pool (released when the pool stops).
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

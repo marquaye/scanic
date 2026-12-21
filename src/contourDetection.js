@@ -13,8 +13,12 @@ const RETR_LIST = 1;
 // Constants for different approximation methods (subset of OpenCV)
 const CHAIN_APPROX_SIMPLE = 2;
 
-// Deltas for 8-connectivity neighborhood checks (0-7 clockwise from top),
-// used as parallel dx/dy arrays inside detectDocumentContour below.
+// Deltas for 8-connectivity neighborhood checks (0-7 clockwise from top).
+// Must match wasm_blur/src/contours.rs.
+const DX = [0, 1, 1, 1, 0, -1, -1, -1];
+const DY = [-1, -1, 0, 1, 1, 1, 0, -1];
+const EAST = 2;
+const WEST = 6;
 
 /**
  * Detects contours in a binary edge image using Suzuki's border following algorithm.
@@ -36,20 +40,25 @@ export function detectDocumentContour(edges, options = {}) {
   const minArea = options.minArea || DEFAULTS.MIN_CONTOUR_AREA;
 
   // WASM traces the borders and hands back only the simplified polygons, which
-  // keeps the edge map from being walked in JS at all. Area, bounding box,
-  // filtering and sorting stay here either way, so the numbers are identical.
+  // keeps the edge map from being walked in JS at all. It also measures area
+  // and bounding box (the same numbers calculateContourArea and
+  // calculateBoundingBox give) and applies the min-area filter, so the
+  // thousands of tiny contours a busy edge map yields never cross into JS.
+  // Sorting stays here. Debug runs keep every contour for rawContours.
   const minPoints = method === CHAIN_APPROX_SIMPLE ? 4 : DEFAULTS.MIN_CONTOUR_POINTS;
   if (mode === RETR_LIST && method === CHAIN_APPROX_SIMPLE) {
-    const encoded = findContoursWasm(edges, width, height, minPoints);
+    const encoded = findContoursWasm(edges, width, height, minPoints, options.debug ? -Infinity : minArea);
     if (encoded) {
       return finishContours(decodeWasmContours(encoded), minArea, options, null, true);
     }
   }
 
-  // Create a padded label map to simplify boundary checks.
+  // Padded label map, so every neighbour of an image pixel exists.
   // 0: background
-  // 1: foreground (unlabeled)
-  // >= 2: contour ID (2, 3, ...)
+  // 1: foreground not yet on a followed border
+  // +NBD / -NBD: on border number NBD (2, 3, ...); negative when the pixel's
+  //   east neighbour is background, which stops the border from being started
+  //   again (Suzuki-Abe step 3.4).
   const paddedWidth = width + 2;
   const paddedHeight = height + 2;
   const labels = new Int32Array(paddedWidth * paddedHeight); // Initialized to 0
@@ -64,96 +73,53 @@ export function detectDocumentContour(edges, options = {}) {
   }
 
   const contours = [];
-  let nextContourId = 2; // Start labeling contours from 2
+  let nbd = 1; // border numbers start at 2
 
   // Allocated once per image and reused by every trace.
-  const visitStamp = new Int32Array(paddedWidth * paddedHeight);
   const tracedPoints = createPointBuffer();
   const keptIndices = [];
 
-  // Raster scan
+  // Raster scan (Suzuki-Abe step 2)
   for (let y = 1; y <= height; y++) {
     for (let x = 1; x <= width; x++) {
-      const currentPixelLabel = labels[y * paddedWidth + x];
-      const leftPixelLabel = labels[y * paddedWidth + (x - 1)];
+      const p = y * paddedWidth + x;
+      const label = labels[p];
+      if (label === 0) continue; // borders only start on foreground pixels
 
-      let hasStart = false;
-      let startX = 0;
-      let startY = 0;
-      let isOuter = false;
-      let initialDirection = -1;
+      // An outer border starts at an unfollowed pixel with background to its
+      // west, a hole border at a pixel not marked -NBD with background to its east.
+      let firstZero;
+      if (label === 1 && labels[p - 1] === 0) {
+        firstZero = WEST;
+      } else if (label >= 1 && labels[p + 1] === 0) {
+        firstZero = EAST;
+      } else {
+        continue;
+      }
+      const isOuter = firstZero === WEST;
 
-      if (currentPixelLabel === 1 && leftPixelLabel === 0) {
-        // Found the start of an outer contour boundary (NBD = 1 in Suzuki's terms)
-        isOuter = true;
-        hasStart = true;
-        startX = x;
-        startY = y;
-        initialDirection = 2; // Start searching right
-        // if (options.debug) console.log(`Outer contour start at (${x-1}, ${y-1})`);
-      } else if (currentPixelLabel === 0 && leftPixelLabel >= 1 && leftPixelLabel !== -1) {
-         // Found the start of a hole contour boundary (NBD >= 2 in Suzuki's terms)
-         // Check if the left pixel is already part of a traced contour border
-         // If leftPixelLabel is > 1, it might be already traced. If it's 1, it's an unlabeled foreground pixel.
-         // We only start tracing if the left pixel is unlabeled foreground (1).
-         if (leftPixelLabel === 1) {
-             isOuter = false;
-             hasStart = true;
-             startX = x - 1;
-             startY = y;
-             initialDirection = 6; // Start searching left
-            //  if (options.debug) console.log(`Hole contour start at (${x-1-1}, ${y-1})`);
-         }
+      // RETR_EXTERNAL: hole borders are not followed.
+      if (mode === RETR_EXTERNAL && !isOuter) continue;
+
+      nbd++;
+      traceBorder(labels, paddedWidth, x, y, firstZero, nbd, tracedPoints);
+
+      if (method === CHAIN_APPROX_SIMPLE) {
+        simplifyChainApproxSimple(tracedPoints, keptIndices);
+      } else {
+        keptIndices.length = 0;
+        for (let i = 0; i < tracedPoints.count; i++) keptIndices.push(i);
       }
 
-
-      if (hasStart) {
-        // If mode is RETR_EXTERNAL, only process outer contours
-        if (mode === RETR_EXTERNAL && !isOuter) {
-          // Mark the starting pixel of the hole so we don't process it again
-          // Use a special marker (-1) to distinguish from contour IDs
-           labels[startY * paddedWidth + startX] = -1;
-           continue;
+      if (keptIndices.length >= minPoints) {
+        // Materialize once, dropping the padding offset in the same pass.
+        const data = tracedPoints.data;
+        const adjustedPoints = new Array(keptIndices.length);
+        for (let i = 0; i < keptIndices.length; i++) {
+          const offset = keptIndices[i] * 2;
+          adjustedPoints[i] = { x: data[offset] - 1, y: data[offset + 1] - 1 };
         }
-
-        const contourId = nextContourId++;
-        const traced = traceContour(
-          labels, visitStamp, paddedWidth, paddedHeight,
-          startX, startY, initialDirection, contourId, tracedPoints
-        );
-
-        if (traced && tracedPoints.count > 0) {
-            if (method === CHAIN_APPROX_SIMPLE) {
-                simplifyChainApproxSimple(tracedPoints, keptIndices);
-            } else {
-                keptIndices.length = 0;
-                for (let i = 0; i < tracedPoints.count; i++) keptIndices.push(i);
-            }
-
-            if (keptIndices.length >= (method === CHAIN_APPROX_SIMPLE ? 4 : DEFAULTS.MIN_CONTOUR_POINTS)) { // Need at least 4 points for a simple polygon approx
-                // Materialize once, dropping the padding offset in the same pass.
-                const data = tracedPoints.data;
-                const adjustedPoints = new Array(keptIndices.length);
-                for (let i = 0; i < keptIndices.length; i++) {
-                    const offset = keptIndices[i] * 2;
-                    adjustedPoints[i] = { x: data[offset] - 1, y: data[offset + 1] - 1 };
-                }
-
-                const contour = {
-                    id: contourId,
-                    points: adjustedPoints,
-                    isOuter: isOuter,
-                    // Calculate area and bounding box later if needed for filtering/sorting
-                };
-                contours.push(contour);
-            }
-        } else {
-             // Handle single point contours or errors if necessary
-             // Mark the start point if trace failed or resulted in no points
-             if (labels[startY * paddedWidth + startX] === 1) {
-                 labels[startY * paddedWidth + startX] = contourId; // Mark as visited
-             }
-        }
+        contours.push({ id: nbd, points: adjustedPoints, isOuter });
       }
     }
   }
@@ -162,13 +128,28 @@ export function detectDocumentContour(edges, options = {}) {
 }
 
 /**
+ * Contours from an encoding the WASM tracer produced on its own edge map (the
+ * Canny frame traces the edges it keeps). The same contours
+ * detectDocumentContour returns for those edges with the default mode and
+ * method, when the tracer got the same minArea and 4 as minPoints.
+ * @param {Int32Array} encoded
+ * @param {number} minArea
+ * @returns {Array} Contours sorted by area (largest first)
+ */
+export function contoursFromWasmEncoding(encoded, minArea) {
+  return finishContours(decodeWasmContours(encoded), minArea, {}, null, true);
+}
+
+/**
  * Decodes the flat contour encoding produced by the WASM tracer.
- * Layout: [count, (id, isOuter, pointCount, x0, y0, ...) * count]
+ * Layout: [count, (id, isOuter, pointCount, area2Low, area2High,
+ *                  minX, minY, maxX, maxY, x0, y0, ...) * count]
  *
- * Area and the bounding box are accumulated straight off the Int32Array, and
- * `points` is a lazy getter. A busy edge map yields ~1000 contours and >100k
- * points, but only the handful that survive the area sort are ever inspected,
- * so materializing {x, y} objects for all of them was pure waste.
+ * The tracer measures area (twice the shoelace area, exact in i64) and the
+ * bounding box, the same numbers calculateContourArea and
+ * calculateBoundingBox give for integer points, and `points` is a lazy
+ * getter. A busy edge map yields large contours, but only the handful that
+ * survive the area sort are ever inspected, mostly through `coords`.
  */
 function decodeWasmContours(encoded) {
   const contours = [];
@@ -179,33 +160,25 @@ function decodeWasmContours(encoded) {
     const id = encoded[offset];
     const isOuter = encoded[offset + 1] === 1;
     const pointCount = encoded[offset + 2];
-    const start = offset + 3;
+    // The coordinates are integers, so the shoelace sum is exact both in the
+    // tracer's i64 and in calculateContourArea's f64.
+    const doubledArea = encoded[offset + 4] * 4294967296 + (encoded[offset + 3] >>> 0);
+    const boundingBox = {
+      minX: encoded[offset + 5],
+      minY: encoded[offset + 6],
+      maxX: encoded[offset + 7],
+      maxY: encoded[offset + 8]
+    };
+    const start = offset + 9;
     offset = start + pointCount * 2;
-
-    // Same shoelace accumulation order as calculateContourArea. The
-    // coordinates are integers, so every intermediate is exact in f64 and the
-    // two tracers cannot disagree.
-    let area = 0;
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (let i = 0; i < pointCount; i++) {
-      const xi = encoded[start + i * 2];
-      const yi = encoded[start + i * 2 + 1];
-      const j = i + 1 === pointCount ? 0 : i + 1;
-      area += xi * encoded[start + j * 2 + 1];
-      area -= encoded[start + j * 2] * yi;
-      if (xi < minX) minX = xi;
-      if (xi > maxX) maxX = xi;
-      if (yi < minY) minY = yi;
-      if (yi > maxY) maxY = yi;
-    }
 
     contours.push({
       id,
       isOuter,
-      area: pointCount < 3 ? 0 : Math.abs(area) / 2,
-      boundingBox: pointCount === 0
-        ? { minX: 0, minY: 0, maxX: 0, maxY: 0 }
-        : { minX, minY, maxX, maxY },
+      // A view, not a copy: the measuring code reads these directly.
+      coords: encoded.subarray(start, start + pointCount * 2),
+      area: doubledArea / 2,
+      boundingBox,
       get points() {
         const materialized = new Array(pointCount);
         for (let i = 0; i < pointCount; i++) {
@@ -222,8 +195,30 @@ function decodeWasmContours(encoded) {
 }
 
 /**
- * Area, bounding box, min-area filter and area sort. Shared by both tracers so
- * the two paths cannot drift numerically.
+ * The contour as scanDocument returns it: a plain object with its own points
+ * array and nothing else. A contour from the WASM tracer holds `coords`, a
+ * view into the encoding of the whole pass, which would keep every contour of
+ * that pass in memory and be copied along by postMessage or JSON.stringify.
+ * @param {Object} contour
+ * @returns {{id: number, points: Array<{x: number, y: number}>, isOuter: boolean,
+ *   area: number, boundingBox: {minX: number, minY: number, maxX: number, maxY: number}}}
+ */
+export function detachedContour(contour) {
+  const { minX, minY, maxX, maxY } = contour.boundingBox;
+  return {
+    id: contour.id,
+    points: contour.points.map((p) => ({ x: p.x, y: p.y })),
+    isOuter: contour.isOuter,
+    area: contour.area,
+    boundingBox: { minX, minY, maxX, maxY }
+  };
+}
+
+/**
+ * Area, bounding box, min-area filter and area sort. Shared by both tracers.
+ * Contours from the WASM tracer arrive already measured (alreadyMeasured), so
+ * their area and bounding box come from contours.rs; the contour tests check
+ * that both tracers give the same numbers.
  */
 function finishContours(contours, minArea, options, labels, alreadyMeasured = false) {
   // Calculate area and bounding box for filtering and sorting
@@ -273,136 +268,97 @@ function pushPoint(buffer, x, y) {
 }
 
 /**
- * Traces a contour boundary using border following.
- * Optimized to minimize object allocations.
- * @param {Int32Array} labels - The label map (modified during tracing)
- * @param {Int32Array} visitStamp - Per-pixel "last contour that visited me" marks
+ * Follows one border from (startX, startY), Suzuki-Abe steps 3.1 to 3.5, and
+ * labels its pixels with nbd or -nbd. Same algorithm as trace_border in
+ * wasm_blur/src/contours.rs. Every border is followed exactly once: the walk
+ * ends only when it is back at the start pixel and about to repeat its first
+ * move, and pixels with background to the east get -nbd so no later raster
+ * position starts the border again.
+ * @param {Int32Array} labels - The padded label map (modified during tracing)
  * @param {number} width - Padded width of the label map
- * @param {number} height - Padded height of the label map
  * @param {number} startX - Starting x in padded coordinates
  * @param {number} startY - Starting y in padded coordinates
- * @param {number} initialDirection - Initial search direction (0-7)
- * @param {number} contourId - The ID to label this contour with
- * @param {Object} points - Reusable point buffer, filled with padded coordinates
- * @returns {boolean} False when tracing failed (caller treats it as "no contour")
+ * @param {number} firstZero - Direction of the background pixel that started
+ *   the border: WEST for an outer border, EAST for a hole border
+ * @param {number} nbd - This border's number
+ * @param {Object} points - Reusable point buffer, filled with padded
+ *   coordinates running clockwise from the start pixel
  */
-function traceContour(labels, visitStamp, width, height, startX, startY, initialDirection, contourId, points) {
-    points.count = 0;
+function traceBorder(labels, width, startX, startY, firstZero, nbd, points) {
+  points.count = 0;
 
-    // Avoid object creation in hot loop - use primitive coordinates
-    let currentX = startX;
-    let currentY = startY;
-    let prevDirection = -1; // Store the direction from which we arrived at currentPoint
+  // Index offsets matching DX/DY, clockwise from top.
+  const offsets = [-width, -width + 1, 1, width + 1, width, width - 1, -1, -width - 1];
+  const start = startY * width + startX;
 
-    // Mark the starting pixel with the contour ID
-    labels[startY * width + startX] = contourId;
+  // 3.1: clockwise from the starting background pixel, find the first
+  // foreground neighbour (i1). None means an isolated pixel.
+  let firstDirection = -1;
+  for (let i = 0; i < 8; i++) {
+    const d = (firstZero + i) & 7;
+    if (labels[start + offsets[d]] !== 0) {
+      firstDirection = d;
+      break;
+    }
+  }
+  if (firstDirection === -1) {
+    labels[start] = -nbd;
+    pushPoint(points, startX, startY);
+    return;
+  }
+  const i1 = start + offsets[firstDirection];
 
-    let count = 0; // Safety break
-    const maxSteps = width * height; // Max possible steps
-    
-    // Pre-extract delta values for faster access in hot loop
-    const dx = [0, 1, 1, 1, 0, -1, -1, -1];
-    const dy = [-1, -1, 0, 1, 1, 1, 0, -1];
-
-    while (count++ < maxSteps) {
-        // Determine the direction to start searching from (relative to the direction we came from)
-        // In Suzuki's paper, this is based on the chain code of the previous step.
-        // Simplified: Start searching from the direction after the one that led us here.
-        // If we arrived from direction `d`, the next pixel must be in `(d+1)%8` to `(d+7)%8`.
-        // Let's adapt OpenCV's logic: search starts from (prevDirection + 2) % 8 clockwise.
-        // If it's the first step, prevDirection is unknown, use initialDirection logic.
-
-        let searchDirection;
-        if (prevDirection === -1) {
-            // First step: Use initialDirection logic (e.g., start right for outer, left for inner)
-            // The initial search should find the *first* pixel of the contour boundary clockwise.
-            // Let's refine the initial search based on OpenCV's approach:
-            // Find the first non-zero pixel starting from `initialDirection` clockwise.
-            let found = false;
-            for (let i = 0; i < 8; i++) {
-                searchDirection = (initialDirection + i) & 7; // Faster than % 8
-                const nextX = currentX + dx[searchDirection];
-                const nextY = currentY + dy[searchDirection];
-                if (nextX >= 0 && nextX < width && nextY >= 0 && nextY < height && labels[nextY * width + nextX] > 0) {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) return false; // Should not happen if startPoint is valid
-
-        } else {
-            // Subsequent steps: Start search from (prevDirection + 2) % 8 clockwise
-             searchDirection = (prevDirection + 2) & 7;
-        }
-
-
-        let nextX = -1;
-        let nextY = -1;
-
-        // Search clockwise for the next boundary pixel
-        for (let i = 0; i < 8; i++) {
-            const checkDirection = (searchDirection + i) & 7;
-            const checkX = currentX + dx[checkDirection];
-            const checkY = currentY + dy[checkDirection];
-
-            // Check bounds (should be within padded area)
-            if (checkX >= 0 && checkX < width && checkY >= 0 && checkY < height) {
-                if (labels[checkY * width + checkX] > 0) { // Found a foreground pixel (labeled or unlabeled)
-                    nextX = checkX;
-                    nextY = checkY;
-                    // The direction *from* currentPoint *to* nextPoint is checkDirection
-                    // The direction *from* which we will arrive *at* nextPoint is (checkDirection + 4) % 8
-                    prevDirection = (checkDirection + 4) & 7;
-                    break;
-                }
-            }
-        }
-
-        if (nextX === -1) {
-            // Should not happen in a well-formed contour, maybe isolated pixel?
-             if (points.count === 0) { // If it's just the start point
-                 pushPoint(points, currentX, currentY); // Add the single point
-             }
-            console.warn(`Contour tracing stopped unexpectedly at (${currentX-1}, ${currentY-1}) for contour ${contourId}`);
-            break;
-        }
-
-        // Add the *current* point to the list before moving. contourId is unique
-        // per contour, so stamping it doubles as "visited by THIS trace" without
-        // having to clear the array between contours.
-        const visitedIdx = currentY * width + currentX;
-        if (visitStamp[visitedIdx] === contourId) {
-            // Duplicate point detected - return to avoid infinite loops
-            return true;
-        }
-        pushPoint(points, currentX, currentY);
-        visitStamp[visitedIdx] = contourId;
-
-        // Mark the next pixel if it's unlabeled
-        const nextIdx = nextY * width + nextX;
-        if (labels[nextIdx] === 1) {
-            labels[nextIdx] = contourId;
-        }
-
-        // Move to the next point
-        currentX = nextX;
-        currentY = nextY;
-
-        // Check if we returned to the start point
-        if (currentX === startX && currentY === startY) {
-            // Check if we came from the same direction as the initial step search ended.
-            // This is complex, let's use a simpler check: if we are back at start, we are done.
-            // OpenCV has more sophisticated checks involving i4 == i0 && i3 == i1.
-            break;
-        }
+  // 3.2 to 3.5: walk the border. `back` is the direction from the current
+  // pixel (i3) to the previous one (i2).
+  let current = start;
+  let x = startX;
+  let y = startY;
+  let back = firstDirection;
+  // A pixel can lie on one border at most four times; the guard only stops a
+  // runaway loop and never triggers on a well-formed map.
+  const maxSteps = 4 * labels.length + 8;
+  for (let step = 0; step < maxSteps; step++) {
+    // 3.3: counterclockwise from the pixel after i2, find the first foreground
+    // neighbour (i4). It always exists: i2 itself is foreground.
+    let nextDirection = back;
+    let eastExamined = false;
+    for (let k = 0; k < 8; k++) {
+      const d = (back + 7 - k) & 7;
+      if (labels[current + offsets[d]] !== 0) {
+        nextDirection = d;
+        break;
+      }
+      if (d === EAST) eastExamined = true;
     }
 
-     if (count >= maxSteps) {
-        console.warn(`Contour tracing exceeded max steps for contour ${contourId}`);
-        return false; // Indicate potential error
+    // 3.4: mark the pixel, negative when its (background) east neighbour was
+    // examined in this sweep.
+    if (eastExamined) {
+      labels[current] = -nbd;
+    } else if (labels[current] === 1) {
+      labels[current] = nbd;
     }
+    pushPoint(points, x, y);
 
-    return true;
+    const next = current + offsets[nextDirection];
+    // 3.5: done when the walk is about to repeat its first move.
+    if (next === start && current === i1) break;
+    current = next;
+    x += DX[nextDirection];
+    y += DY[nextDirection];
+    back = (nextDirection + 4) & 7;
+  }
+
+  // The walk went counterclockwise; reverse everything after the start pixel
+  // so the points run clockwise from it.
+  const data = points.data;
+  for (let i = 1, j = points.count - 1; i < j; i++, j--) {
+    const tx = data[2 * i], ty = data[2 * i + 1];
+    data[2 * i] = data[2 * j];
+    data[2 * i + 1] = data[2 * j + 1];
+    data[2 * j] = tx;
+    data[2 * j + 1] = ty;
+  }
 }
 
 /**
@@ -410,7 +366,7 @@ function traceContour(labels, visitStamp, width, height, startX, startY, initial
  * Removes intermediate points that lie on the straight line segment between their neighbors.
  * Works on indices into the flat point buffer so nothing is allocated per point;
  * the caller materializes only the surviving points.
- * @param {Object} points - Flat point buffer from traceContour
+ * @param {Object} points - Flat point buffer from traceBorder
  * @param {number[]} kept - Output array of surviving point indices (cleared first)
  */
 function simplifyChainApproxSimple(points, kept) {
@@ -514,126 +470,177 @@ function calculateBoundingBox(points) {
 // traced contours, from cornerDetection.js and the candidate scoring in index.js.
 
 /**
- * Simplifies a contour using the Ramer-Douglas-Peucker algorithm
- * @param {Array} points - Array of point coordinates
- * @param {number} epsilon - Epsilon value for simplification
- * @returns {Array} Simplified contour points
+ * Flat [x0, y0, x1, y1, ...] coordinates of a contour. Contours from the WASM
+ * tracer carry them already (`coords`), so their {x, y} points never have to
+ * be built just to be measured; other contours are flattened from `points`.
+ * @param {Object} contour
+ * @returns {Int32Array|Float64Array}
  */
-export function simplifyContour(points, epsilon = 1.0) {
-   if (points.length <= 2) {
-    return points;
+export function contourCoordinates(contour) {
+  if (contour.coords) return contour.coords;
+  const points = contour.points;
+  const xy = new Float64Array(points.length * 2);
+  for (let i = 0; i < points.length; i++) {
+    xy[2 * i] = points[i].x;
+    xy[2 * i + 1] = points[i].y;
   }
-
-  // Find point with the maximum distance
-  let maxDistance = 0;
-  let index = 0;
-
-  const firstPoint = points[0];
-  const lastPoint = points[points.length - 1];
-
-  for (let i = 1; i < points.length - 1; i++) {
-    const distance = perpendicularDistance(points[i], firstPoint, lastPoint);
-
-    if (distance > maxDistance) {
-      maxDistance = distance;
-      index = i;
-    }
-  }
-
-  // If max distance is greater than epsilon, recursively simplify
-  if (maxDistance > epsilon) {
-    // Recursive simplification
-    const firstSegment = simplifyContour(points.slice(0, index + 1), epsilon);
-    const secondSegment = simplifyContour(points.slice(index), epsilon);
-
-    // Concatenate the two segments
-    return firstSegment.slice(0, -1).concat(secondSegment);
-  } else {
-    // Return just the endpoints
-    return [firstPoint, lastPoint];
-  }
+  return xy;
 }
 
 /**
- * Calculates the perpendicular distance from a point to a line
- * Helper for the RDP simplifyContour above.
- * @param {Object} point - Point to measure from
- * @param {Object} lineStart - Start point of the line
- * @param {Object} lineEnd - End point of the line
- * @returns {number} Perpendicular distance
+ * The points at the given indexes of flat coordinates, as {x, y} objects.
+ * @param {Int32Array|Float64Array|number[]} xy
+ * @param {number[]} indexes
+ * @returns {Array<{x: number, y: number}>}
  */
-function perpendicularDistance(point, lineStart, lineEnd) {
-   const dx = lineEnd.x - lineStart.x;
-  const dy = lineEnd.y - lineStart.y;
+export function pointsAt(xy, indexes) {
+  return indexes.map((i) => ({ x: xy[2 * i], y: xy[2 * i + 1] }));
+}
+
+/**
+ * The recursion of an RDP run with `epsilon`, recorded: every segment it
+ * looked at, the farthest point found there and that point's distance. A run
+ * with a larger epsilon splits a segment only where this one did (its distance
+ * must exceed the larger epsilon too), so simplifyFromTree can replay any
+ * epsilon >= this one without measuring a single distance again. The corner
+ * search tries up to four growing epsilons per contour, and this makes all but
+ * the first nearly free.
+ * @param {Int32Array|Float64Array|number[]} xy - [x0, y0, x1, y1, ...]
+ * @param {number} epsilon
+ */
+export function simplificationTree(xy, epsilon) {
+  const n = xy.length >> 1;
+  const tree = { epsilon, pointCount: n, first: [], last: [], distance: [], left: [], right: [] };
+  if (n > 2) buildSimplificationNode(xy, 0, n - 1, epsilon, tree);
+  return tree;
+}
+
+/**
+ * Replays a simplificationTree for `epsilon`, which must be at least the
+ * tree's epsilon. Returns the indexes of the points RDP with `epsilon` keeps,
+ * in order; with two points or fewer, every index. The same indexes as a tree
+ * built for `epsilon` itself gives.
+ * @returns {number[]}
+ */
+export function simplifyFromTree(tree, epsilon) {
+  const out = [];
+  if (tree.pointCount <= 2) {
+    for (let i = 0; i < tree.pointCount; i++) out.push(i);
+    return out;
+  }
+  emitSimplificationNode(tree, 0, epsilon, out);
+  out.push(tree.pointCount - 1);
+  return out;
+}
+
+/**
+ * RDP on points first..last. Records the segment and, when the farthest point
+ * is farther than epsilon, the two halves split at it.
+ * @returns {number} The node's id in `tree`
+ */
+function buildSimplificationNode(xy, first, last, epsilon, tree) {
+  const id = tree.first.length;
+  tree.first.push(first);
+  tree.last.push(last);
+  tree.distance.push(0);
+  tree.left.push(-1);
+  tree.right.push(-1);
+  // Two points: both are kept, nothing to measure.
+  if (last - first < 2) return id;
+
+  // Find point with the maximum distance
+  let maxDistance = 0;
+  // Square of maxDistance's operand. A point whose square is not larger
+  // cannot have a larger square root, so only the others need Math.sqrt;
+  // those still compare by their square roots, so ties come out as before.
+  let maxSquared = 0;
+  let index = first;
+
+  const x0 = xy[2 * first];
+  const y0 = xy[2 * first + 1];
+  const x1 = xy[2 * last];
+  const y1 = xy[2 * last + 1];
+  const dx = x1 - x0;
+  const dy = y1 - y0;
 
   // Line length squared
   const lineLengthSq = dx * dx + dy * dy;
 
-  if (lineLengthSq === 0) {
-    // Point to point distance if the line has zero length
-    return Math.sqrt(
-      Math.pow(point.x - lineStart.x, 2) +
-      Math.pow(point.y - lineStart.y, 2)
-    );
+  for (let i = first + 1; i < last; i++) {
+    const px = xy[2 * i];
+    const py = xy[2 * i + 1];
+    let squared;
+    if (lineLengthSq === 0) {
+      // Point to point distance if the line has zero length
+      squared = Math.pow(px - x0, 2) + Math.pow(py - y0, 2);
+    } else {
+      // Distance to the closest point of the segment, via the projection
+      // parameter t
+      const t = ((px - x0) * dx + (py - y0) * dy) / lineLengthSq;
+      let closestPointX, closestPointY;
+      if (t < 0) {
+        closestPointX = x0;
+        closestPointY = y0;
+      } else if (t > 1) {
+        closestPointX = x1;
+        closestPointY = y1;
+      } else {
+        closestPointX = x0 + t * dx;
+        closestPointY = y0 + t * dy;
+      }
+      const distDx = px - closestPointX;
+      const distDy = py - closestPointY;
+      squared = distDx * distDx + distDy * distDy;
+    }
+
+    if (squared > maxSquared) {
+      const distance = Math.sqrt(squared);
+      if (distance > maxDistance) {
+        maxDistance = distance;
+        maxSquared = squared;
+        index = i;
+      }
+    }
   }
 
-   // Calculate the projection parameter t
-  const t = ((point.x - lineStart.x) * dx + (point.y - lineStart.y) * dy) / lineLengthSq;
+  tree.distance[id] = maxDistance;
+  // If max distance is greater than epsilon, recursively simplify
+  if (maxDistance > epsilon) {
+    tree.left[id] = buildSimplificationNode(xy, first, index, epsilon, tree);
+    tree.right[id] = buildSimplificationNode(xy, index, last, epsilon, tree);
+  }
+  return id;
+}
 
-  let closestPointX, closestPointY;
-
-  if (t < 0) {
-    closestPointX = lineStart.x;
-    closestPointY = lineStart.y;
-  } else if (t > 1) {
-    closestPointX = lineEnd.x;
-    closestPointY = lineEnd.y;
+/**
+ * Appends the index of every point node `id` keeps, except its last point.
+ */
+function emitSimplificationNode(tree, id, epsilon, out) {
+  if (tree.last[id] - tree.first[id] >= 2 && tree.distance[id] > epsilon) {
+    emitSimplificationNode(tree, tree.left[id], epsilon, out);
+    emitSimplificationNode(tree, tree.right[id], epsilon, out);
   } else {
-    closestPointX = lineStart.x + t * dx;
-    closestPointY = lineStart.y + t * dy;
+    // Two points, or no point farther than epsilon: keep the first endpoint.
+    out.push(tree.first[id]);
   }
-
-  // Calculate the distance from the point to the closest point on the line segment
-  const distDx = point.x - closestPointX;
-  const distDy = point.y - closestPointY;
-  return Math.sqrt(distDx * distDx + distDy * distDy);
 }
 
 /**
- * Creates a polygon approximation of a contour using RDP.
- * @param {Array} contourPoints - Array of points {x, y}
- * @param {number} epsilon - Epsilon for polygon approximation (relative to perimeter)
- * @returns {Array} Array of polygon points
+ * Perimeter of a closed polygon given as flat [x0, y0, x1, y1, ...]
+ * coordinates. The corner search uses it to scale its RDP epsilons.
+ * @param {Int32Array|Float64Array|number[]} xy
+ * @returns {number}
  */
-export function approximatePolygon(contourPoints, epsilon = 0.02) {
-  // Calculate contour perimeter
-  const perimeter = calculateContourPerimeter(contourPoints);
-
-  // Calculate epsilon based on perimeter
-  const actualEpsilon = epsilon * perimeter;
-
-  // Simplify the contour using RDP
-  const simplifiedPoints = simplifyContour(contourPoints, actualEpsilon);
-
-  return simplifiedPoints;
-}
-
-/**
- * Calculates the perimeter of a contour
- * Helper for the RDP approximatePolygon above.
- * @param {Array} points - Array of point coordinates
- * @returns {number} Contour perimeter
- */
-function calculateContourPerimeter(points) {
-   let perimeter = 0;
-  const n = points.length;
+export function coordinatesPerimeter(xy) {
+  let perimeter = 0;
+  const n = xy.length >> 1;
 
   if (n < 2) return 0;
 
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n; // Wrap around for the last segment
-    const dx = points[i].x - points[j].x;
-    const dy = points[i].y - points[j].y;
+    const j = i + 1 === n ? 0 : i + 1; // Wrap around for the last segment
+    const dx = xy[2 * i] - xy[2 * j];
+    const dy = xy[2 * i + 1] - xy[2 * j + 1];
     perimeter += Math.sqrt(dx * dx + dy * dy);
   }
 

@@ -36,7 +36,10 @@ scanic/
 │   ├── cornerDetection.js # Corner detection
 │   ├── liveScanner.js  # Live scanner functionality
 │   └── ...
-├── wasm_blur/          # Rust WebAssembly module
+├── wasm_blur/          # Rust WebAssembly module (edge detection, contours)
+├── wasm_warp/          # Rust WebAssembly perspective warp
+├── wasm_nn/            # Rust WebAssembly inference engine for the ML detector
+├── scanic-ml/          # The scanic-ml package (ML model weights)
 ├── dist/               # Built files
 ├── testImages/         # Test images for development
 ├── dev/                # Development files
@@ -86,7 +89,7 @@ This will:
 - Create git tag
 - Push changes and trigger GitHub Actions
 
-You can also build just the WASM module:
+You can also build just the WASM modules:
 ```bash
 npm run build:wasm
 ```
@@ -165,10 +168,34 @@ If you want to work on the Rust WebAssembly module:
    wasm-pack build --target web
    ```
 
-4. **Or use Docker**:
+4. **Or use Docker** (builds everything, see below):
    ```bash
-   docker compose -f docker-compose.yml up -d --build
+   npm run build:wasm
    ```
+
+`npm run build:wasm` runs the Docker setup in `dev/` and builds all three
+crates: `wasm_blur`, `wasm_warp` and `wasm_nn`, the inference engine of the
+ML detector. The single thread builds of `wasm_nn` use stable Rust. Its
+threaded build needs a pinned nightly (`nightly-2026-12-21`), which
+`dev/Dockerfile` installs. When you run `sh wasm_nn/build.sh` yourself, the
+`WASM_NN_NIGHTLY` environment variable picks another toolchain. To move the pin,
+change it in `wasm_nn/build.sh` and `dev/Dockerfile` together. See [`wasm_nn/README.md`](wasm_nn/README.md) for how the engine and
+its builds work.
+
+### ML model weights
+
+The ML detector loads its weights from `scanic-ml/dist/doccornernet_lean.bin`.
+They are generated from the source model
+`scripts/ml-spike/model/doccornernet_lean.onnx`. With Python, `onnx` and
+`numpy` installed:
+
+```bash
+python wasm_nn/tools/convert.py
+```
+
+For an unchanged model the output is byte identical. See
+[`wasm_nn/README.md`](wasm_nn/README.md#regenerating-the-weights) for the file
+layout and what to change when the model changes.
 
 ## Testing
 
