@@ -43,7 +43,7 @@ Traditional web scanning solutions often force a trade-off:
 - 🦀 **WASM Core**: High-performance Gaussian Blur, Canny Edge Detection, and Dilation.
 - 🛠️ **Modern API**: Clean, Promise-based API with full **TypeScript** support.
 - 📦 **Featherweight**: Under **100KB** total size (gzipped).
-- 🤖 **Optional ML detector**: switch to a neural corner detector for hard photos with `detector: 'ml'`. It is lazy loaded, needs no extra install, and uses a custom minimal ONNX Runtime build of about 1.5 MB instead of the usual 13 MB. See the [ML detection guide](https://marquaye.github.io/scanic/guide/ml-detection).
+- 🤖 **Optional ML detector**: switch to a neural corner detector for hard photos with `detector: 'ml'`. It is lazy loaded, needs no extra install, and runs on scanic's own small WebAssembly inference engine, so the only extra download is the 1.7 MB of model weights. See the [ML detection guide](https://marquaye.github.io/scanic/guide/ml-detection).
 - 🧪 **Production Grade**: Built-in regression tests with physical image baselines.
 
 ## 🆕 What's New
@@ -120,14 +120,14 @@ if (result.success) {
 }
 ```
 
-The ONNX Runtime JavaScript API is bundled as a lazy chunk (about 50 KB, roughly
-15 KB gzipped) that loads only when you use `detector: 'ml'`. On that first call
-scanic fetches about 2 MB from a CDN (the companion
-[`scanic-ml`](https://www.npmjs.com/package/scanic-ml) package): a 1.9 MB model
-plus a custom minimal ONNX Runtime build of about 1.5 MB, which is roughly 88
-percent smaller than the stock 13 MB runtime while running at the same speed. See
-the [ML detection guide](https://marquaye.github.io/scanic/guide/ml-detection)
-for options, self hosting, and threading.
+The model runs on scanic's own WebAssembly inference engine, bundled as lazy
+chunks (28 to 37 KB gzipped for what a page loads) that load only when you use `detector: 'ml'`. On
+that first call scanic fetches the model weights (`doccornernet_lean.bin`,
+1.74 MB) from a CDN (the companion
+[`scanic-ml`](https://www.npmjs.com/package/scanic-ml) package). There is no
+wasm to host and nothing else to install, also for the UMD build. See the
+[ML detection guide](https://marquaye.github.io/scanic/guide/ml-detection) for
+options, self hosting, and threading.
 
 
 ### Manual corner adjustment UI
@@ -253,7 +253,7 @@ The Rust WASM module is pre-compiled and included in the repository. If you need
 npm run build:wasm
 ```
 
-This uses Docker to build the WASM module without requiring local Rust installation.
+This uses Docker to build the WASM modules (including the ML inference engine) without requiring local Rust installation.
 
 ### Testing
 
@@ -275,8 +275,8 @@ npm run baseline:update      # regenerate the classical baseline
 npm run baseline:update:ml   # regenerate the ML baseline
 ```
 
-The ML baseline test skips automatically when `onnxruntime-web` or the `scanic-ml`
-model assets aren't available locally.
+The ML baseline test skips automatically when the model weights
+(`scanic-ml/dist/doccornernet_lean.bin`) aren't available locally.
 
 
 ## 📊 Comparison

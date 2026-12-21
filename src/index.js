@@ -5,9 +5,24 @@
  */
 
 
-import { detectDocumentContour, approximatePolygon } from './contourDetection.js';
+import {
+  contourCoordinates,
+  contoursFromWasmEncoding,
+  coordinatesPerimeter,
+  detachedContour,
+  detectDocumentContour,
+  simplificationTree,
+  simplifyFromTree
+} from './contourDetection.js';
 import { findCornerPoints } from './cornerDetection.js';
-import { cannyEdgeDetector, computeAdaptiveThresholds, initializeWasm } from './edgeDetection.js';
+import {
+  cannyEdgeDetector,
+  computeAdaptiveThresholds,
+  createCannyFrame,
+  createCannyFrameFromRgba,
+  initializeWasm,
+  rgbaToGrayscale
+} from './edgeDetection.js';
 import {
   cornersAreFiniteAndDistinct,
   cornersToPoints,
@@ -22,11 +37,12 @@ import {
   isImageData,
   toOutput
 } from './imageSource.js';
+import { loadWarpModule, warpWasm, warpWasmParallel } from './warpWasm.js';
 export { createCornerEditor } from './cornerEditor.js';
 
-// webpackIgnore keeps webpack apps from compiling the optional ML chunk (its
-// ORT bundle references the CDN-only ort.wasm.min.mjs and breaks their build).
-// Vite consumers are unaffected; guarded by src/distBundle.test.js.
+// webpackIgnore keeps webpack apps from compiling the optional ML chunk into
+// classical-only bundles. Vite consumers are unaffected; guarded by
+// src/distBundle.test.js.
 function importMlDetector() {
   return import(/* webpackIgnore: true */ './mlDetector.js');
 }
@@ -71,7 +87,7 @@ export class Scanner {
         const { initializeMl } = await importMlDetector();
         await initializeMl(this.defaultOptions.ml || {});
       } catch {
-        // ORT / assets unavailable. scan() will surface the error per-call.
+        // Engine or weights unavailable. scan() will surface the error per-call.
       }
     } else {
       // Best-effort WASM warm-up; pure-JS fallbacks cover engines without it.
@@ -133,14 +149,14 @@ function getScaleContext(width, height) {
 }
 
 /**
- * Prepares image, downscales, and converts to grayscale in a single operation.
+ * Downscales the image into the reused scratch canvas and returns its RGBA
+ * pixels. When the WASM Canny frame runs, RGBA goes straight into WASM so
+ * grayscale never round-trips through JS; otherwise the caller converts it.
  * @param {CanvasImageSource|ImageData} image - Input image
  * @param {number} maxDimension - Maximum dimension for processing (default 800)
- * @returns {Promise<Object>} { grayscaleData, scaleFactor, originalDimensions, scaledDimensions }
- *   Only the grayscale plane is produced; the RGBA buffer is discarded, so this
- *   never writes back the 3 extra bytes per pixel that no caller reads.
+ * @returns {{ rgbaData: Uint8ClampedArray, scaleFactor: number, originalDimensions: Object, scaledDimensions: Object }}
  */
-async function prepareScaleAndGrayscale(image, maxDimension = 800) {
+function prepareScaleRgba(image, maxDimension = 800) {
   const { width: originalWidth, height: originalHeight } = getImageSize(image);
   const maxCurrentDimension = Math.max(originalWidth, originalHeight);
 
@@ -172,16 +188,10 @@ async function prepareScaleAndGrayscale(image, maxDimension = 800) {
     ctx.drawImage(image, 0, 0, originalWidth, originalHeight, 0, 0, targetWidth, targetHeight);
   }
 
-  // Get image data and compute grayscale in a single pass (BT.709 luminance)
-  const data = ctx.getImageData(0, 0, targetWidth, targetHeight).data;
-  const pixelCount = targetWidth * targetHeight;
-  const grayscaleData = new Uint8ClampedArray(pixelCount);
-  for (let i = 0, j = 0; i < data.length; i += 4, j++) {
-    grayscaleData[j] = (data[i] * 54 + data[i + 1] * 183 + data[i + 2] * 19) >> 8;
-  }
+  const rgbaData = ctx.getImageData(0, 0, targetWidth, targetHeight).data;
 
   return {
-    grayscaleData,
+    rgbaData,
     scaleFactor,
     originalDimensions: { width: originalWidth, height: originalHeight },
     scaledDimensions: { width: targetWidth, height: targetHeight }
@@ -276,19 +286,21 @@ const MIN_CORNER_SEPARATION_PX = 6;
 // apart, so detection is skipped instead of running Canny on a handful of pixels.
 const MIN_DETECTION_SIZE_PX = 8;
 
-function computeEdgeSupportScore(contour, edges, width, height) {
-  if (!contour?.points || contour.points.length === 0) {
+// Works on the flat coordinates (contourCoordinates), so contours from the
+// WASM tracer never build their {x, y} points just to be scored.
+function computeEdgeSupportScore(xy, edges, width, height) {
+  const pointCount = xy.length >> 1;
+  if (pointCount === 0) {
     return 0;
   }
 
-  const sampleStep = Math.max(1, Math.floor(contour.points.length / 240));
+  const sampleStep = Math.max(1, Math.floor(pointCount / 240));
   let samples = 0;
   let supported = 0;
 
-  for (let i = 0; i < contour.points.length; i += sampleStep) {
-    const p = contour.points[i];
-    const x = Math.max(0, Math.min(width - 1, p.x | 0));
-    const y = Math.max(0, Math.min(height - 1, p.y | 0));
+  for (let i = 0; i < pointCount; i += sampleStep) {
+    const x = Math.max(0, Math.min(width - 1, xy[2 * i] | 0));
+    const y = Math.max(0, Math.min(height - 1, xy[2 * i + 1] | 0));
     samples++;
 
     let localHit = false;
@@ -314,9 +326,15 @@ function computeEdgeSupportScore(contour, edges, width, height) {
 
 function evaluateContourCandidate(contour, edges, width, height, options = {}) {
   const epsilon = options.epsilon || 0.02;
-  const approx = approximatePolygon(contour.points, epsilon);
-  const approxCount = approx.length;
-  const corners = findCornerPoints(contour, { epsilon });
+  const xy = contourCoordinates(contour);
+  // RDP with epsilon relative to the perimeter, on the flat coordinates, so
+  // the {x, y} points are never built. The corner search starts from this
+  // same approximation and tries larger epsilons, which the tree replays
+  // without measuring again.
+  const perimeter = coordinatesPerimeter(xy);
+  const tree = simplificationTree(xy, epsilon * perimeter);
+  const approxCount = simplifyFromTree(tree, epsilon * perimeter).length;
+  const corners = findCornerPoints(contour, { epsilon, simplification: { tree, perimeter } });
 
   if (!corners) {
     return {
@@ -356,7 +374,10 @@ function evaluateContourCandidate(contour, edges, width, height, options = {}) {
   const aspectRatio = avgWidth > avgHeight ? avgWidth / Math.max(1e-6, avgHeight) : avgHeight / Math.max(1e-6, avgWidth);
 
   const convex = isConvexQuadrilateral(corners);
-  const edgeSupport = computeEdgeSupportScore(contour, edges, width, height);
+  // Contours traced directly from the pass's edge map (edges === null on the
+  // WASM CannyFrame path) consist exclusively of foreground edge pixels, so
+  // every sample point hits at (ox=0, oy=0) and edgeSupport is always 1.
+  const edgeSupport = edges ? computeEdgeSupportScore(xy, edges, width, height) : (xy.length >= 2 ? 1 : 0);
   const rightAngleScore = computeRightAngleScore(corners);
   const oppositeSideConsistency = computeOppositeSideConsistency(corners);
   const contourFitRatio = area / Math.max(1, cornersArea);
@@ -502,7 +523,8 @@ function buildDetectionPassProfiles(options = {}) {
     applyDilation: false
   });
 
-  if (options.lowThreshold === undefined && options.highThreshold === undefined) {
+  // null and undefined both mean "pick the threshold adaptively".
+  if (options.lowThreshold == null && options.highThreshold == null) {
     profiles.push({
       name: 'fixed-mid-thresholds',
       lowThreshold: 60,
@@ -529,9 +551,14 @@ function buildDetectionPassProfiles(options = {}) {
   return deduped;
 }
 
-// Internal function to detect document in image
-// Now accepts pre-computed grayscale data (from prepareScaleAndGrayscale)
-async function detectDocumentInternal(grayscaleData, width, height, scaleFactor, options = {}) {
+// Internal function to detect document in image.
+// Accepts either RGBA data (fast path: converted inside WASM CannyFrame) or
+// pre-computed grayscale data.
+async function detectDocumentInternal(frameInput, width, height, scaleFactor, options = {}) {
+  const isRgba = frameInput && frameInput.rgba;
+  let grayscaleData = isRgba ? null : frameInput;
+  const getGrayscale = () => (grayscaleData ??= rgbaToGrayscale(frameInput.rgba));
+
   // Always create a debug object to collect timings (even if not in debug mode)
   const debugInfo = options.debug ? {} : { _timingsOnly: true };
   const timings = [];
@@ -556,15 +583,6 @@ async function detectDocumentInternal(grayscaleData, width, height, scaleFactor,
   const passProfiles = buildDetectionPassProfiles(options);
   const passResults = [];
 
-  // Adaptive thresholds depend only on the frame, so every pass that leaves
-  // them unset shares one histogram instead of rebuilding it.
-  let adaptiveThresholds = null;
-  if (passProfiles.some((p) => p.lowThreshold === undefined || p.highThreshold === undefined)) {
-    const t0 = performance.now();
-    adaptiveThresholds = computeAdaptiveThresholds(grayscaleData, width, height);
-    timings.push({ step: 'Adaptive Thresholds', ms: (performance.now() - t0).toFixed(2) });
-  }
-
   // The all-in-WASM Canny keeps every stage in linear memory instead of
   // marshalling four intermediate buffers back to JS. It is bit-identical to the
   // step-by-step path (guarded by edgeDetectionWasm.test.js) and ~6% faster end
@@ -575,38 +593,84 @@ async function detectDocumentInternal(grayscaleData, width, height, scaleFactor,
     ? options.useWasmFullCanny
     : !options.debug;
 
+  // The cascade passes differ only in thresholds and dilation. Blur, gradients
+  // and non-maximum suppression give the same result for every pass, so with
+  // the WASM fast path they run once per frame (cannyFrame) instead of once
+  // per pass. Its cost is reported under the first pass's edge timing. These
+  // three are set just before the first pass runs; the try that frees the
+  // frame opens right after the frame is created.
+  let cannyFrame = null;
+  let cannyFramePrepMs = 0;
+  let adaptiveThresholds = null;
+
   const runDetectionPass = async (profile, passIndex) => {
     const passLabel = profile.name || `pass-${passIndex + 1}`;
     const passSuffix = passIndex === 0 ? '' : ` (${passLabel})`;
     const passDebug = options.debug ? {} : { _timingsOnly: true };
+    const lowThreshold = profile.lowThreshold ?? adaptiveThresholds?.lowThreshold;
+    const highThreshold = profile.highThreshold ?? adaptiveThresholds?.highThreshold;
 
-    const edges = await cannyEdgeDetector(grayscaleData, {
-      width,
-      height,
-      lowThreshold: profile.lowThreshold ?? adaptiveThresholds?.lowThreshold,
-      highThreshold: profile.highThreshold ?? adaptiveThresholds?.highThreshold,
-      dilationKernelSize: profile.dilationKernelSize,
-      applyDilation: profile.applyDilation,
-      debug: passDebug,
-      skipGrayscale: true,
-      useWasmHysteresis: options.useWasmHysteresis,
-      useWasmFullCanny,
-    });
+    const minArea = (options.minArea || 1000) / (scaleFactor * scaleFactor);
+    let edges = null;
+    let contours = null;
+    let fromCannyFrame = false;
+    if (cannyFrame) {
+      // The frame keeps the edge map and traces it where it is; every contour
+      // point lies on an edge pixel, so the 480 KB edge map never needs to
+      // cross into JS at all.
+      try {
+        let t0 = performance.now();
+        cannyFrame.computeEdges({
+          lowThreshold,
+          highThreshold,
+          dilationKernelSize: profile.dilationKernelSize,
+          applyDilation: profile.applyDilation
+        });
+        const edgeMs = performance.now() - t0 + (passIndex === 0 ? cannyFramePrepMs : 0);
 
-    if (passDebug.timings) {
-      passDebug.timings.forEach((timing) => {
-        if (timing.step === 'Edge Detection Total') return;
-        timings.push({ step: `${timing.step}${passSuffix}`, ms: timing.ms });
-      });
+        t0 = performance.now();
+        const encoded = cannyFrame.contours(4, minArea);
+        contours = contoursFromWasmEncoding(encoded, minArea);
+        const contourMs = performance.now() - t0;
+
+        fromCannyFrame = true;
+        timings.push({ step: `Edge Processing (WASM)${passSuffix}`, ms: edgeMs.toFixed(2) });
+        timings.push({ step: `Find Contours${passSuffix}`, ms: contourMs.toFixed(2) });
+      } catch {
+        edges = null;
+        contours = null;
+        fromCannyFrame = false;
+      }
     }
 
-    let t0 = performance.now();
-    const contours = detectDocumentContour(edges, {
-      minArea: (options.minArea || 1000) / (scaleFactor * scaleFactor),
-      width,
-      height
-    });
-    timings.push({ step: `Find Contours${passSuffix}`, ms: (performance.now() - t0).toFixed(2) });
+    if (!fromCannyFrame) {
+      edges = await cannyEdgeDetector(getGrayscale(), {
+        width,
+        height,
+        lowThreshold,
+        highThreshold,
+        dilationKernelSize: profile.dilationKernelSize,
+        applyDilation: profile.applyDilation,
+        debug: passDebug,
+        skipGrayscale: true,
+        useWasmHysteresis: options.useWasmHysteresis,
+        useWasmFullCanny,
+      });
+
+      if (passDebug.timings) {
+        passDebug.timings.forEach((timing) => {
+          if (timing.step === 'Edge Detection Total') return;
+          timings.push({ step: `${timing.step}${passSuffix}`, ms: timing.ms });
+        });
+      }
+    }
+
+    let t0;
+    if (!contours) {
+      t0 = performance.now();
+      contours = detectDocumentContour(edges, { minArea, width, height });
+      timings.push({ step: `Find Contours${passSuffix}`, ms: (performance.now() - t0).toFixed(2) });
+    }
 
     t0 = performance.now();
     const { best, candidates } = selectBestContourCandidate(contours, edges, width, height, options);
@@ -626,18 +690,54 @@ async function detectDocumentInternal(grayscaleData, width, height, scaleFactor,
     };
   };
 
-  const primaryPass = await runDetectionPass(passProfiles[0], 0);
-  passResults.push(primaryPass);
+  if (useWasmFullCanny) {
+    const t0 = performance.now();
+    cannyFrame = isRgba
+      ? await createCannyFrameFromRgba(frameInput.rgba, width, height)
+      : await createCannyFrame(grayscaleData, width, height);
+    cannyFramePrepMs = performance.now() - t0;
+  }
 
-  if (shouldRunDetectionCascade(primaryPass.best, options)) {
-    for (let i = 1; i < passProfiles.length; i++) {
-      const pass = await runDetectionPass(passProfiles[i], i);
-      passResults.push(pass);
-      // Stop as soon as a profile yields a candidate good enough that it would
-      // not have triggered the cascade on its own. Running the remaining
-      // profiles can only add candidates that lose to it, at a full Canny +
-      // contour trace each.
-      if (!shouldRunDetectionCascade(pass.best, options)) break;
+  try {
+    // Adaptive thresholds depend only on the frame, so every pass that leaves
+    // them unset (undefined or null) shares one histogram instead of
+    // rebuilding it. Computed after the frame so the WASM module is loaded and
+    // builds the histogram, from the frame's own copy of the grayscale when
+    // there is a frame.
+    if (passProfiles.some((p) => p.lowThreshold == null || p.highThreshold == null)) {
+      const t0 = performance.now();
+      let histogram = null;
+      try {
+        histogram = cannyFrame?.gradientHistogram() ?? null;
+      } catch {
+        histogram = null;
+      }
+      adaptiveThresholds = computeAdaptiveThresholds(histogram ? null : getGrayscale(), width, height, histogram);
+      timings.push({ step: 'Adaptive Thresholds', ms: (performance.now() - t0).toFixed(2) });
+    }
+
+    const primaryPass = await runDetectionPass(passProfiles[0], 0);
+    passResults.push(primaryPass);
+
+    if (shouldRunDetectionCascade(primaryPass.best, options)) {
+      for (let i = 1; i < passProfiles.length; i++) {
+        const pass = await runDetectionPass(passProfiles[i], i);
+        passResults.push(pass);
+        // Stop as soon as a profile yields a candidate good enough that it would
+        // not have triggered the cascade on its own. Running the remaining
+        // profiles can only add candidates that lose to it, at a hysteresis +
+        // contour trace each.
+        if (!shouldRunDetectionCascade(pass.best, options)) break;
+      }
+    }
+  } finally {
+    // Releases the frame's buffers in WASM memory right away instead of
+    // waiting for the garbage collector to finalize the wrapper. A free that
+    // throws (after a trap poisoned the module) must not replace the result.
+    try {
+      cannyFrame?.free();
+    } catch {
+      // Ignored: nothing more can be done with a trapped module.
     }
   }
 
@@ -727,8 +827,9 @@ async function detectDocumentInternal(grayscaleData, width, height, scaleFactor,
   }
 
   const cornerPoints = best.corners;
-  const documentContour = best.contour;
-  
+  // A plain copy: a WASM traced contour holds a view into its whole pass.
+  const documentContour = detachedContour(best.contour);
+
   // Scale corner points back to original image size
   let finalCorners = cornerPoints;
   if (scaleFactor !== 1) {
@@ -740,7 +841,7 @@ async function detectDocumentInternal(grayscaleData, width, height, scaleFactor,
     };
   }
   
-  // Return the result, scaling the contour points back up as well
+  // The contour stays in the coordinates of the downscaled processing image.
   return {
     success: true,
     contour: documentContour,
@@ -830,9 +931,12 @@ function getPerspectiveTransform(srcPoints, dstPoints) {
 
 /**
  * Warps the quad under `corners` into an upright rectangle.
- * @returns {{canvas: HTMLCanvasElement|OffscreenCanvas, imageData: ImageData}}
+ * @param {WebAssembly.Module|null} warpModule from loadWarpModule(); null uses the JS warp
+ * @param {'canvas'|'imagedata'|'dataurl'} outputType 'imagedata' returns only
+ *   the ImageData, the other types only the canvas
+ * @returns {Promise<{canvas: HTMLCanvasElement|OffscreenCanvas|null, imageData: ImageData|null}>}
  */
-function unwarpImage(image, corners) {
+async function unwarpImage(image, corners, warpModule, outputType) {
   const { topLeft, topRight, bottomRight, bottomLeft } = corners;
   // Compute output rectangle size (at least 1px, so a degenerate quad still
   // yields a valid canvas instead of an IndexSizeError)
@@ -843,8 +947,8 @@ function unwarpImage(image, corners) {
   const heightB = Math.hypot(topLeft.x - bottomLeft.x, topLeft.y - bottomLeft.y);
   const maxHeight = Math.max(1, Math.round(Math.max(heightA, heightB)));
 
-  const canvas = createOutputCanvas(maxWidth, maxHeight);
-  const ctx = canvas.getContext('2d');
+  const canvas = outputType === 'imagedata' ? null : createOutputCanvas(maxWidth, maxHeight);
+  const ctx = canvas ? canvas.getContext('2d') : null;
 
   const srcPoints = [
     [topLeft.x, topLeft.y],
@@ -859,7 +963,7 @@ function unwarpImage(image, corners) {
     [0, maxHeight - 1]
   ];
   const perspectiveMatrix = getPerspectiveTransform(srcPoints, dstPoints);
-  const imageData = warpTransform(ctx, image, perspectiveMatrix, maxWidth, maxHeight, srcPoints);
+  const imageData = await warpTransform(ctx, image, perspectiveMatrix, maxWidth, maxHeight, srcPoints, warpModule);
   return { canvas, imageData };
 }
 
@@ -887,7 +991,8 @@ function invert3x3(m) {
 }
 
 /**
- * Samples one output row of the warp. It is its own function because V8 then
+ * Samples one output row of the warp in JS, used when the WASM warp is not
+ * available. It is its own function because V8 then
  * optimizes it as an ordinary hot function. As one nested loop inside
  * warpTransform it ran through on-stack replacement, was thrown out at the end
  * of every row, and on some runs stayed slow for the whole image (3 to 4x).
@@ -938,6 +1043,18 @@ function warpRow(
 }
 
 /**
+ * Whether the projective denominator changes sign over the output rectangle,
+ * i.e. the mapping folds. That only happens for degenerate quads, e.g. two
+ * corners almost on top of each other.
+ */
+function mappingFolds(inv, outWidth, outHeight) {
+  const [, , [i20, i21, i22]] = inv;
+  const lastX = outWidth - 1, lastY = outHeight - 1;
+  const w = [i22, i20 * lastX + i22, i21 * lastY + i22, i20 * lastX + i21 * lastY + i22];
+  return !w.every((v) => v > 0) && !w.every((v) => v < 0);
+}
+
+/**
  * Source pixel region a warp samples, as inclusive bounds clamped to the image.
  *
  * When the projective denominator has the same sign at all four output
@@ -951,10 +1068,7 @@ function warpRow(
  */
 function sampledRegion(inv, outWidth, outHeight, quad, imageWidth, imageHeight) {
   const whole = { minX: 0, minY: 0, maxX: imageWidth - 1, maxY: imageHeight - 1 };
-  const [, , [i20, i21, i22]] = inv;
-  const lastX = outWidth - 1, lastY = outHeight - 1;
-  const w = [i22, i20 * lastX + i22, i21 * lastY + i22, i20 * lastX + i21 * lastY + i22];
-  if (!w.every((v) => v > 0) && !w.every((v) => v < 0)) return whole;
+  if (mappingFolds(inv, outWidth, outHeight)) return whole;
 
   const xs = quad.map((p) => p[0]);
   const ys = quad.map((p) => p[1]);
@@ -971,11 +1085,43 @@ function sampledRegion(inv, outWidth, outHeight, quad, imageWidth, imageHeight) 
 function readRegion(image, x, y, width, height) {
   const canvas = createScratchCanvas(width, height);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  // A 1:1 copy of whole pixels: smoothing changes nothing and costs time.
+  ctx.imageSmoothingEnabled = false;
   ctx.drawImage(image, x, y, width, height, 0, 0, width, height);
   return ctx.getImageData(0, 0, width, height).data;
 }
 
-function warpTransform(ctx, image, matrix, outWidth, outHeight, quad) {
+// Output size from which the warp is split over the worker pool. Below about
+// 0.26 MP the round trip to the workers costs more than it saves (Chromium).
+const PARALLEL_WARP_MIN_PIXELS = 1 << 18;
+
+/** A blank ImageData from the canvas implementation in use. */
+function blankImageData(width, height) {
+  return createScratchCanvas(1, 1).getContext('2d').createImageData(width, height);
+}
+
+/**
+ * Puts RGBA pixels at row y of a canvas without copying them into a new
+ * ImageData first. Falls back to a copy where the ImageData constructor is
+ * missing or is not the one the canvas accepts (e.g. a shim in Node).
+ */
+function putPixels(ctx, data, width, height, y) {
+  try {
+    ctx.putImageData(new ImageData(data, width, height), 0, y);
+    return;
+  } catch {
+    // Copy below.
+  }
+  const imageData = ctx.createImageData(width, height);
+  imageData.data.set(data);
+  ctx.putImageData(imageData, 0, y);
+}
+
+/**
+ * Warps the image into the output. With a context the result is drawn on it
+ * and null is returned; without one (ctx null) the ImageData is returned.
+ */
+async function warpTransform(ctx, image, matrix, outWidth, outHeight, quad, warpModule) {
   // Pixel-level bilinear interpolation approach.
   // For each output pixel, compute the corresponding source coordinate via the
   // inverse perspective matrix, then sample the source image with bilinear
@@ -1003,13 +1149,49 @@ function warpTransform(ctx, image, matrix, outWidth, outHeight, quad) {
   const maxSrcX = bounds.maxX, maxSrcY = bounds.maxY;
   // srcData holds the region starting at (minSrcX, minSrcY), srcWidth px per row.
   const srcWidth = maxSrcX - minSrcX + 1;
-  const srcData = inPlace
-    ? image.data
-    : readRegion(image, minSrcX, minSrcY, srcWidth, maxSrcY - minSrcY + 1);
+  // Read on first use: the parallel warp reads its bands itself.
+  let srcData = inPlace ? image.data : null;
+  const readSource = () => (
+    srcData ??= readRegion(image, minSrcX, minSrcY, srcWidth, maxSrcY - minSrcY + 1)
+  );
 
-  const outData = ctx.createImageData(outWidth, outHeight);
+  // The WASM warp blends in 16-bit fixed point (Q15 weights), so a channel can
+  // differ from the JS warp by at most 1. It is the faster path when WASM is available.
+  if (warpModule) {
+    const folds = mappingFolds(inv, outWidth, outHeight);
+    // The ImageData output, allocated by the first band that arrives.
+    let full = null;
+    if (!folds && outWidth * outHeight >= PARALLEL_WARP_MIN_PIXELS) {
+      // A playing video can show a new frame between two draws, so its
+      // region is read once here instead of being drawn band by band.
+      const live = typeof HTMLVideoElement !== 'undefined' && image instanceof HTMLVideoElement;
+      const source = inPlace || live ? { pixels: readSource(), width: srcWidth } : { image, read: readSource };
+      const done = await warpWasmParallel(
+        warpModule, source, bounds, inv, outWidth, outHeight,
+        (row0, rows, band) => {
+          if (ctx) putPixels(ctx, band, outWidth, rows, row0);
+          else (full ??= blankImageData(outWidth, outHeight)).data.set(band, row0 * outWidth * 4);
+        }
+      );
+      if (done) return full;
+    }
+    const pixels = warpWasm(warpModule, readSource(), srcWidth, bounds, inv, outWidth, outHeight, folds);
+    if (pixels) {
+      // pixels is a view into the warp's memory. Putting it on the canvas
+      // needs no copy; ImageData handed to the caller gets its own buffer.
+      if (!ctx) {
+        const imageData = full ?? blankImageData(outWidth, outHeight);
+        imageData.data.set(pixels);
+        return imageData;
+      }
+      putPixels(ctx, pixels, outWidth, outHeight, 0);
+      return null;
+    }
+  }
+
+  readSource();
+  const outData = ctx ? ctx.createImageData(outWidth, outHeight) : blankImageData(outWidth, outHeight);
   const dst = outData.data;
-
   for (let oy = 0; oy < outHeight; oy++) {
     // Precompute the y-dependent part of the inverse transform
     const iy1 = i01 * oy + i02;
@@ -1022,8 +1204,9 @@ function warpTransform(ctx, image, matrix, outWidth, outHeight, quad) {
     );
   }
 
+  if (!ctx) return outData;
   ctx.putImageData(outData, 0, 0);
-  return outData;
+  return null;
 }
 
 
@@ -1048,7 +1231,7 @@ export async function extractDocument(image, corners, options = {}) {
   }
 
   try {
-    const { canvas, imageData } = unwarpImage(image, corners);
+    const { canvas, imageData } = await unwarpImage(image, corners, await loadWarpModule(), outputType);
     const output = await toOutput(canvas, imageData, outputType);
 
     return {
@@ -1085,27 +1268,31 @@ export async function scanDocument(image, options = {}) {
   const outputType = options.output || 'canvas';
   const maxProcessingDimension = options.maxProcessingDimension || 800;
   const detector = options.detector || 'classical';
+  // Start compiling the warp module while detection runs so extract mode does
+  // not pay for compilation sequentially afterwards.
+  const warpModulePromise = mode === 'extract' ? loadWarpModule() : null;
 
   let detection;
   let t0;
 
   if (detector === 'ml') {
     // Optional ML detector. Lazily imported so the classical build never bundles
-    // onnxruntime-web or the model loader. Classical-only users pay zero bytes.
+    // the inference engine or the model loader. Classical-only users pay zero bytes.
     t0 = performance.now();
     const { detectDocumentMl } = await importMlDetector();
     detection = await detectDocumentMl(image, options.ml || {});
     timings.push({ step: 'ML Detection Total', ms: (performance.now() - t0).toFixed(2) });
     if (detection.timings) detection.timings.forEach(t => timings.push(t));
   } else {
-    // Classical pipeline: image preparation + downscaling + grayscale, then Canny.
+    // Classical pipeline: downscale to RGBA, then feed straight into the WASM
+    // Canny frame (converting to grayscale inside WASM without a JS round-trip).
     t0 = performance.now();
-    const { grayscaleData, scaleFactor, scaledDimensions } =
-      await prepareScaleAndGrayscale(image, maxProcessingDimension);
+    const { rgbaData, scaleFactor, scaledDimensions } =
+      prepareScaleRgba(image, maxProcessingDimension);
     timings.push({ step: 'Image Prep + Scale + Gray', ms: (performance.now() - t0).toFixed(2) });
 
     detection = await detectDocumentInternal(
-      grayscaleData,
+      { rgba: rgbaData },
       scaledDimensions.width,
       scaledDimensions.height,
       scaleFactor,
@@ -1162,7 +1349,7 @@ export async function scanDocument(image, options = {}) {
   if (mode === 'extract') {
     // Return only the cropped/warped document
     t0 = performance.now();
-    const { canvas, imageData } = unwarpImage(image, detection.corners);
+    const { canvas, imageData } = await unwarpImage(image, detection.corners, await warpModulePromise, outputType);
     timings.push({ step: 'Perspective Transform', ms: (performance.now() - t0).toFixed(2) });
 
     t0 = performance.now();

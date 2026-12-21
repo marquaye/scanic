@@ -64,9 +64,17 @@ git push origin main --tags
 ## Package Contents
 
 The NPM package includes:
-- `dist/` - Built JavaScript files
-- `wasm_blur/pkg/` - WebAssembly files
-- `README.md`, `LICENSE`, `package.json`
+- `dist/scanic.js`, `dist/scanic.umd.cjs` - the ESM and UMD builds, with the
+  WebAssembly modules inlined
+- `dist/scanic-mlDetector.js` - the lazy ML chunk, used by both builds
+- `dist/scanic-wasm_nn_*_base64.js` - the three inference engine builds; a page
+  loads only the one it needs
+- `src/scanic.d.ts`, `README.md`, `LICENSE`, `package.json`
+
+The `scanic-ml` package contains only the model weights
+(`dist/doccornernet_lean.bin`), `MODEL_CARD.md` and `README.md`. Its version is
+pinned in `src/mlDetector.js` (`ML_ASSETS_VERSION`), so publish a new
+`scanic-ml` before a scanic release that needs new weights.
 
 ## Troubleshooting
 

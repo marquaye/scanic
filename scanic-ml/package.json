@@ -1,7 +1,7 @@
 {
   "name": "scanic-ml",
-  "version": "0.2.0",
-  "description": "Optional ML document-corner detector assets for scanic, a channel-slimmed SimCC model (DocCornerNet) and a custom minimal ONNX Runtime Web WASM build (1.5 MB, ~88% smaller than stock ort-web).",
+  "version": "0.3.0",
+  "description": "Optional ML corner detector assets for scanic: the DocCornerNet LEAN weights (1.7 MB, f32) used by the WebAssembly inference engine that ships with scanic.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -11,20 +11,13 @@
   "keywords": [
     "scanic",
     "document-scanner",
-    "onnx",
-    "onnxruntime-web",
     "wasm",
     "corner-detection",
     "doccornernet"
   ],
   "files": [
-    "dist/doccornernet_lean.ort",
-    "dist/ort-wasm-simd-threaded.mjs",
-    "dist/ort-wasm-simd-threaded.wasm",
+    "dist/doccornernet_lean.bin",
     "MODEL_CARD.md",
     "README.md"
-  ],
-  "scripts": {
-    "build:wasm": "bash build/build.sh"
-  }
+  ]
 }

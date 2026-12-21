@@ -28,11 +28,11 @@ test image (`npm run baseline:check` plus an exact old-vs-new comparison).
 
 ### Smaller open items
 
-- **ML threads spin between runs.** ONNX Runtime keeps its worker threads
-  spinning for a while after each inference. In a live loop that costs
-  battery. Measure `extra: { session: { intra_op: { allow_spinning: '0' } } }`
-  with `npm run bench:detectors` (a fresh process per thread count) and make
-  it the default if latency barely moves.
+- **ML threads spin between runs.** The worker threads of the ML engine spin
+  for a while after each job before they sleep in `atomic.wait` (`SPIN` in
+  `wasm_nn/src/par.rs`). In a live loop that costs battery. Measure a lower
+  spin count with `npm run bench:detectors` and lower it if latency barely
+  moves.
 - **A failed WASM start is retried on every call.** `initializeWasm()` resets
   its promise on failure (e.g. a CSP without `wasm-unsafe-eval`), so the base64
   module is decoded and compiled again up to 4 times per pass. Remember the

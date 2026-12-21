@@ -1,5 +1,9 @@
 # Three-way comparison: classical vs ML(no-finetune) vs ML(finetune)
 
+> **Note:** historical research notes. The latencies below were measured with
+> ONNX Runtime, which scanic no longer uses. For current numbers see
+> [`scanic-ml/MODEL_CARD.md`](../../scanic-ml/MODEL_CARD.md).
+
 > **Update (finetune added).** The original baseline below compared classical vs
 > the off-the-shelf DocCornerNet V2. We've now added our **fine-tuned** model and
 > scored all approaches on the **same GT set** (`dcd_test`, 200 images) for

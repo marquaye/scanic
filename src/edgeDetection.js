@@ -9,7 +9,10 @@ import init, {
   dilate as wasmDilate,
   non_maximum_suppression as wasmMaximumSuppression,
   canny_edge_detector_full as wasmFullCanny,
-  hysteresis_thresholding as wasmHysteresis
+  hysteresis_thresholding as wasmHysteresis,
+  gradient_magnitude_histogram as wasmGradientHistogram,
+  rgba_to_grayscale as wasmRgbaToGrayscale,
+  CannyFrame as WasmCannyFrame
 } from '../wasm_blur/pkg/wasm_blur.js';
 import wasmBase64 from '../wasm_blur/pkg/wasm_blur_bg_base64.js';
 
@@ -26,7 +29,7 @@ let wasmInstance = null;
  * @param {string} base64
  * @returns {Uint8Array}
  */
-function wasmBytesFromBase64(base64) {
+export function wasmBytesFromBase64(base64) {
   if (typeof atob === 'function') {
     const binary = atob(base64);
     const bytes = new Uint8Array(binary.length);
@@ -124,12 +127,14 @@ export function initializeWasm() {
  * @param {number} width
  * @param {number} height
  * @param {number} minPoints - Minimum points a simplified contour must keep
+ * @param {number} [minArea=-Infinity] - Only contours with area >= minArea are
+ *   returned (same area and comparison as the JS filter)
  * @returns {Int32Array|null} Flat contour encoding, or null when unavailable
  */
-export function findContoursWasm(edges, width, height, minPoints) {
+export function findContoursWasm(edges, width, height, minPoints, minArea = -Infinity) {
   if (!wasmInstance) return null;
   try {
-    return wasmFindContours(edges, width, height, minPoints);
+    return wasmFindContours(edges, width, height, minPoints, minArea);
   } catch {
     return null;
   }
@@ -141,17 +146,7 @@ export function findContoursWasm(edges, width, height, minPoints) {
  * @returns {Uint8ClampedArray} Grayscale image data (1 channel)
  */
 export function convertToGrayscale(imageData) {
-  const { width, height, data } = imageData;
-  const grayscale = new Uint8ClampedArray(width * height);
-  
-  // Convert to grayscale with integer math (faster than floating point)
-  // Use bit shifting for multiplication (>>8 is equivalent to /256)
-  for (let i = 0, j = 0; i < data.length; i += 4, j++) {
-    // 54 (~0.2126*256), 183 (~0.7152*256), 19 (~0.0722*256)
-    grayscale[j] = (data[i] * 54 + data[i+1] * 183 + data[i+2] * 19) >> 8;
-  }
-  
-  return grayscale;
+  return rgbaToGrayscale(imageData.data);
 }
 
 /**
@@ -489,21 +484,69 @@ export function dilateEdges(edges, width, height, kernelSize = 5) {
 }
 
 /**
- * Picks Canny thresholds from the image itself: the 70th percentile of the
- * non-zero Sobel magnitudes (L1 norm, the default Canny magnitude scale) is the
- * pivot, low = pivot / 2, high = pivot * 1.5.
- *
- * Depends only on the grayscale frame, so a multi-pass detection computes it
- * once and hands the result to every pass.
+ * Converts RGBA pixels to BT.709 grayscale: (r * 54 + g * 183 + b * 19) >> 8.
+ * Uses WASM when the module is already loaded, otherwise plain JS. Both give
+ * identical output.
+ * @param {Uint8ClampedArray|Uint8Array} rgba - RGBA bytes, 4 per pixel
+ * @returns {Uint8ClampedArray} One gray byte per pixel
+ */
+export function rgbaToGrayscale(rgba) {
+  if (wasmInstance) {
+    try {
+      const gray = wasmRgbaToGrayscale(rgba);
+      return new Uint8ClampedArray(gray.buffer, gray.byteOffset, gray.length);
+    } catch {
+      // Fall through to the JS version.
+    }
+  }
+  return rgbaToGrayscaleJs(rgba);
+}
+
+/**
+ * The JS version of rgbaToGrayscale, exported so tests can compare it with
+ * the WASM one.
+ * @param {Uint8ClampedArray|Uint8Array} rgba - RGBA bytes, 4 per pixel
+ * @returns {Uint8ClampedArray} One gray byte per pixel
+ */
+export function rgbaToGrayscaleJs(rgba) {
+  const gray = new Uint8ClampedArray(rgba.length >> 2);
+  for (let i = 0, j = 0; i < rgba.length; i += 4, j++) {
+    gray[j] = (rgba[i] * 54 + rgba[i + 1] * 183 + rgba[i + 2] * 19) >> 8;
+  }
+  return gray;
+}
+
+/**
+ * Histogram of the L1 Sobel magnitude |gx| + |gy| over the interior pixels,
+ * clamped to bin 1023 (bin 0 counts flat pixels). Uses the WASM version when
+ * the module is loaded; both build exactly the same histogram.
  * @param {Uint8ClampedArray|Uint8Array} grayscale
  * @param {number} width
  * @param {number} height
- * @returns {{lowThreshold: number, highThreshold: number}}
+ * @returns {Uint32Array} 1024 bins
  */
-export function computeAdaptiveThresholds(grayscale, width, height) {
+function gradientMagnitudeHistogram(grayscale, width, height) {
+  if (wasmInstance) {
+    try {
+      return wasmGradientHistogram(grayscale, width, height);
+    } catch {
+      // Fall through to the JS version.
+    }
+  }
+  return gradientMagnitudeHistogramJs(grayscale, width, height);
+}
+
+/**
+ * The JS version of gradientMagnitudeHistogram, exported so tests can compare
+ * it with the WASM one.
+ * @param {Uint8ClampedArray|Uint8Array} grayscale
+ * @param {number} width
+ * @param {number} height
+ * @returns {Uint32Array} 1024 bins
+ */
+export function gradientMagnitudeHistogramJs(grayscale, width, height) {
   const HIST_SIZE = 1024;
   const hist = new Uint32Array(HIST_SIZE);
-  let nonZeroCount = 0;
   for (let y = 1; y < height - 1; y++) {
     for (let x = 1; x < width - 1; x++) {
       const idx = y * width + x;
@@ -516,12 +559,31 @@ export function computeAdaptiveThresholds(grayscale, width, height) {
         + grayscale[idx + width - 1] + 2 * grayscale[idx + width] + grayscale[idx + width + 1];
       let mag = Math.abs(gx) + Math.abs(gy);
       if (mag >= HIST_SIZE) mag = HIST_SIZE - 1;
-      if (mag > 0) {
-        hist[mag]++;
-        nonZeroCount++;
-      }
+      hist[mag]++;
     }
   }
+  return hist;
+}
+
+/**
+ * Picks Canny thresholds from the image itself: the 70th percentile of the
+ * non-zero Sobel magnitudes (L1 norm, the default Canny magnitude scale) is the
+ * pivot, low = pivot / 2, high = pivot * 1.5.
+ *
+ * Depends only on the grayscale frame, so a multi-pass detection computes it
+ * once and hands the result to every pass.
+ * @param {Uint8ClampedArray|Uint8Array} grayscale
+ * @param {number} width
+ * @param {number} height
+ * @param {Uint32Array|null} [histogram] - The frame's gradient histogram when
+ *   it is already built (createCannyFrame's gradientHistogram)
+ * @returns {{lowThreshold: number, highThreshold: number}}
+ */
+export function computeAdaptiveThresholds(grayscale, width, height, histogram = null) {
+  const HIST_SIZE = 1024;
+  const hist = histogram ?? gradientMagnitudeHistogram(grayscale, width, height);
+  let nonZeroCount = 0;
+  for (let i = 1; i < HIST_SIZE; i++) nonZeroCount += hist[i];
 
   // A frame with no gradient at all (covered lens, blank wall) keeps the
   // fallback pivot instead of collapsing to 1.
@@ -544,6 +606,152 @@ export function computeAdaptiveThresholds(grayscale, width, height) {
   const lowThreshold = Math.max(5, Math.round(pivot * 0.5));
   const highThreshold = Math.min(500, Math.max(10, Math.round(pivot * 1.5)));
   return { lowThreshold, highThreshold };
+}
+
+/**
+ * Prepares a grayscale frame for several Canny passes with different
+ * thresholds or dilation.
+ *
+ * Blur, gradients and non-maximum suppression depend only on the frame, so they
+ * run once here and stay in WASM memory. Each `edges()` call then only runs
+ * hysteresis and dilation, and returns exactly what `cannyEdgeDetector` with
+ * `useWasmFullCanny: true` returns for the same options.
+ *
+ * Call `free()` when done with the frame. Resolves to null when WASM is
+ * unavailable; callers then use `cannyEdgeDetector` per pass.
+ * @param {Uint8ClampedArray|Uint8Array} grayscale
+ * @param {number} width
+ * @param {number} height
+ * @param {Object} [options]
+ * @param {number} [options.kernelSize=5]
+ * @param {number} [options.sigma=0]
+ * @param {boolean} [options.L2gradient=false]
+ * @returns {Promise<{
+ *   edges: function(Object): Uint8ClampedArray,
+ *   computeEdges: function(Object): void,
+ *   contours: function(number, number): Int32Array,
+ *   takeEdges: function(): Uint8ClampedArray,
+ *   gradientHistogram: function(): Uint32Array,
+ *   free: function(): void
+ * }|null>}
+ */
+function wrapCannyFrame(frame) {
+  // Shared by edges() and the computeEdges / takeEdges pair below.
+  const computeEdges = (passOptions) => {
+    let { lowThreshold, highThreshold } = passOptions;
+    const applyDilation = passOptions.applyDilation !== undefined ? passOptions.applyDilation : true;
+    const dilationKernelSize = passOptions.dilationKernelSize || 5;
+    if (lowThreshold >= highThreshold) {
+      console.warn(`Canny Edge Detector: lowThreshold (${lowThreshold}) should be lower than highThreshold (${highThreshold}). Swapping them.`);
+      [lowThreshold, highThreshold] = [highThreshold, lowThreshold];
+    }
+    frame.compute_edges(lowThreshold, highThreshold, applyDilation, dilationKernelSize);
+  };
+  const takeEdges = () => {
+    const edges = frame.take_edges();
+    // wasm-bindgen already copied the result out of linear memory.
+    return new Uint8ClampedArray(edges.buffer, edges.byteOffset, edges.length);
+  };
+
+  return {
+    /**
+     * @param {Object} passOptions
+     * @param {number} passOptions.lowThreshold
+     * @param {number} passOptions.highThreshold
+     * @param {boolean} [passOptions.applyDilation=true]
+     * @param {number} [passOptions.dilationKernelSize=5]
+     * @returns {Uint8ClampedArray} Binary edge image (0 or 255)
+     */
+    edges(passOptions) {
+      computeEdges(passOptions);
+      return takeEdges();
+    },
+    /**
+     * Same edges as edges(), kept in the frame instead of returned, so
+     * contours() can trace them without copying them back into WASM memory.
+     * Collect them afterwards with takeEdges().
+     * @param {Object} passOptions - As for edges()
+     */
+    computeEdges,
+    /**
+     * The WASM contour encoding (see contoursFromWasmEncoding) of the edges
+     * from the last computeEdges() call, traced in place.
+     * @param {number} minPoints
+     * @param {number} minArea
+     * @returns {Int32Array}
+     */
+    contours(minPoints, minArea) {
+      return frame.contours(minPoints, minArea);
+    },
+    /**
+     * The edges of the last computeEdges() call; the frame lets go of them.
+     * @returns {Uint8ClampedArray} Binary edge image (0 or 255)
+     */
+    takeEdges,
+    /**
+     * The gradient histogram computeAdaptiveThresholds builds, from the
+     * frame's grayscale.
+     * @returns {Uint32Array}
+     */
+    gradientHistogram() {
+      return frame.gradient_histogram();
+    },
+    free() {
+      frame.free();
+    }
+  };
+}
+
+export async function createCannyFrame(grayscale, width, height, options = {}) {
+  const kernelSize = options.kernelSize || 5;
+  const sigma = options.sigma || 0;
+  const L2gradient = options.L2gradient === undefined ? false : options.L2gradient;
+
+  let frame;
+  try {
+    await initializeWasm();
+    // The frame keeps its own copy of the grayscale (for gradientHistogram).
+    frame = new WasmCannyFrame(grayscale, width, height, kernelSize, sigma, L2gradient);
+  } catch (error) {
+    if (!hasLoggedFullCannyFallback) {
+      hasLoggedFullCannyFallback = true;
+      const reason = error instanceof Error ? error.message : String(error);
+      console.warn(`Full WASM Canny unavailable, using step-by-step path: ${reason}`);
+    }
+    return null;
+  }
+
+  return wrapCannyFrame(frame);
+}
+
+/**
+ * Same as createCannyFrame(), taking RGBA pixels directly so the grayscale
+ * conversion stays inside WASM without copying the grayscale plane to JS and
+ * back.
+ * @param {Uint8ClampedArray|Uint8Array} rgba
+ * @param {number} width
+ * @param {number} height
+ * @param {Object} [options]
+ */
+export async function createCannyFrameFromRgba(rgba, width, height, options = {}) {
+  const kernelSize = options.kernelSize || 5;
+  const sigma = options.sigma || 0;
+  const L2gradient = options.L2gradient === undefined ? false : options.L2gradient;
+
+  let frame;
+  try {
+    await initializeWasm();
+    frame = WasmCannyFrame.from_rgba(rgba, width, height, kernelSize, sigma, L2gradient);
+  } catch (error) {
+    if (!hasLoggedFullCannyFallback) {
+      hasLoggedFullCannyFallback = true;
+      const reason = error instanceof Error ? error.message : String(error);
+      console.warn(`Full WASM Canny unavailable, using step-by-step path: ${reason}`);
+    }
+    return null;
+  }
+
+  return wrapCannyFrame(frame);
 }
 
 /**

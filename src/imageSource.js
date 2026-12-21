@@ -66,10 +66,10 @@ export function createScratchCanvas(width, height) {
 
 /**
  * Converts a rendered extraction into the requested output format.
- * `imageData` is the pixel buffer the canvas was filled from, so the
- * 'imagedata' output never reads the canvas back.
- * @param {HTMLCanvasElement|OffscreenCanvas} canvas
- * @param {ImageData} imageData
+ * @param {HTMLCanvasElement|OffscreenCanvas|null} canvas the extraction; null
+ *   for 'imagedata'
+ * @param {ImageData|null} imageData the extraction for 'imagedata', null for
+ *   the other types
  * @param {'canvas'|'imagedata'|'dataurl'} outputType
  */
 export async function toOutput(canvas, imageData, outputType) {

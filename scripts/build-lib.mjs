@@ -1,27 +1,19 @@
 // Two-pass library build.
 //
-// scanic's classical core must stay tiny and dependency-free, while the optional
-// ML detector (lazy `import('./mlDetector.js')`, which imports onnxruntime-web)
-// should "just work" after a plain `npm install scanic`. No separate
-// onnxruntime-web install, and nothing extra in the classical bundle.
+// scanic's classical core must stay small, while the optional ML detector
+// (lazy `import('./mlDetector.js')`, which inlines the WebAssembly inference
+// engine) should work after a plain `npm install scanic` without costing
+// classical users anything.
 //
-// We can't express that with a single Vite config because the two output
-// formats need opposite treatment of onnxruntime-web:
-//
-//   ES  - bundle the wasm-only ORT JS API (~50 KB, ort.wasm.min.mjs) into a
-//         SEPARATE lazy chunk via code-splitting, so classical ES consumers
-//         never download it. The custom wasm + loader still stream from the CDN
-//         at runtime via `ort.env.wasm.wasmPaths` (set in mlDetector.js).
-//   UMD - can't code-split, so keep onnxruntime-web external; script-tag ML
-//         users self-provide it (unchanged behaviour).
-//
-// We resolve the bare `onnxruntime-web` specifier to its `./wasm` subpath under
-// the `onnxruntime-web-use-extern-wasm` export condition, which selects the
-// extern-wasm wasm-only build (ort.wasm.min.mjs, ~50 KB). The all-in-one
-// `ort.wasm.bundle.min.mjs` (the default for `./wasm`) is NOT usable here: it
-// inlines stock ORT's own emscripten loader, which would not match our
-// custom-built wasm (the custom wasm needs its matching custom loader, served
-// from the CDN).
+//   ES  - code splitting puts mlDetector.js and the engine in their own lazy
+//         chunk (scanic-mlDetector.js), downloaded only on `detector: 'ml'`.
+//         Each of the three engine builds gets a lazy chunk of its own
+//         (scanic-wasm_nn_*_base64.js); the ML chunk imports only the one it runs.
+//   UMD - cannot code split. The ML module is kept external instead, so the
+//         UMD build loads the same ES chunk with import('./scanic-mlDetector.js'),
+//         which resolves next to scanic.umd.cjs (Node require, or a script tag).
+//         The ML chunk imports only its build chunks, which sit next to it, so
+//         one copy serves both builds.
 import { build } from 'vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,42 +21,27 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const entry = path.resolve(root, 'src/index.js');
+const isMlDetector = (id) => /(^|[\\/])mlDetector\.js$/.test(id);
 const terserOptions = {
   compress: { drop_console: true, drop_debugger: true },
-  // Keep the webpackIgnore magic comment on the lazy ML import (see src/index.js).
-  format: { comments: /webpackIgnore/ },
+  // Keep the webpackIgnore magic comments on the lazy ML import (see
+  // src/index.js) and on the Node worker_threads import (see src/nnEngine.js).
+  format: { comments: /webpackIgnore:/ },
 };
 
-// Pass 1 - ES build with onnxruntime-web bundled into a lazy chunk.
+// Pass 1 - ES build, ML code in a lazy chunk.
 await build({
   configFile: false,
   root,
   base: './',
-  resolve: {
-    // Resolve bare `onnxruntime-web` → its wasm-only subpath (exact match so we
-    // don't rewrite the `/wasm` specifier recursively).
-    alias: [{ find: /^onnxruntime-web$/, replacement: 'onnxruntime-web/wasm' }],
-    // Select the extern-wasm flavour of the `./wasm` export (ort.wasm.min.mjs).
-    conditions: [
-      'onnxruntime-web-use-extern-wasm',
-      'module',
-      'browser',
-      'production',
-      'import',
-      'default',
-    ],
-  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: 'hidden',
     minify: 'terser',
     terserOptions,
-    // Keep the dynamic import of mlDetector (and onnxruntime-web) in its own
-    // chunk so classical consumers don't pay for it.
     lib: { entry, name: 'scanic', formats: ['es'] },
     rollupOptions: {
-      external: [],
       output: {
         entryFileNames: 'scanic.js',
         chunkFileNames: 'scanic-[name].js',
@@ -73,7 +50,7 @@ await build({
   },
 });
 
-// Pass 2 - UMD build with onnxruntime-web kept external.
+// Pass 2 - UMD build, ML code loaded from the ES chunk of pass 1.
 await build({
   configFile: false,
   root,
@@ -86,8 +63,8 @@ await build({
     terserOptions,
     lib: { entry, name: 'scanic', formats: ['umd'], fileName: () => 'scanic.umd.cjs' },
     rollupOptions: {
-      external: ['onnxruntime-web'],
-      output: { globals: { 'onnxruntime-web': 'ort' } },
+      external: isMlDetector,
+      output: { paths: (id) => (isMlDetector(id) ? './scanic-mlDetector.js' : id) },
     },
   },
 });

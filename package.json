@@ -1,6 +1,6 @@
 {
   "name": "scanic",
-  "version": "1.8.0",
+  "version": "2.0.0",
   "description": "Modern document scanner in pure JavaScript and Wasm",
   "type": "module",
   "sideEffects": false,
@@ -62,7 +62,7 @@
     "dist/scanic.js",
     "dist/scanic.umd.cjs",
     "dist/scanic-mlDetector.js",
-    "dist/scanic-ort.wasm.min.js",
+    "dist/scanic-wasm_nn_*_base64.js",
     "src/scanic.d.ts",
     "README.md",
     "LICENSE"
@@ -74,7 +74,6 @@
     "eslint": "^10.5.0",
     "globals": "^17.6.0",
     "jsdom": "^31.0.1",
-    "onnxruntime-web": "~1.27.0",
     "playwright": "^1.61.1",
     "terser": "^5.44.1",
     "vite": "^8.0.16",

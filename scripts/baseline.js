@@ -2,7 +2,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath, pathToFileURL } from 'url';
+import { fileURLToPath } from 'url';
 import { createCanvas, loadImage, ImageData } from '@napi-rs/canvas';
 import { scanDocument } from '../src/index.js';
 import { computeIoU, cornerErrors } from './lib/polygonMetrics.mjs';
@@ -150,34 +150,27 @@ function saveExtractedOutput(canvasOutput, outPath) {
 }
 
 /**
- * Load the ML detector options needed to run fully offline: model bytes read
- * straight from the local scanic-ml/dist build, plus a file:// asset base URL
- * so the wasm loader never hits the network. Mirrors the pattern used by
- * src/mlDetector.test.js.
+ * Load the ML detector options needed to run fully offline: the weights read
+ * straight from the local scanic-ml/dist build, so nothing is fetched. Mirrors
+ * the pattern used by src/mlDetector.test.js.
  *
- * Uses the DEFAULT thread count (1), because this regression suite validates
- * the configuration `detector: 'ml'` ships out of the box (identical corners
- * to running with more threads, just slower). Keeping the generator and the
- * checker (src/baseline.ml.test.js, also default thread count) on the same
- * config keeps the per-phase timing budgets self-consistent. The multi-thread
- * path has its own coverage: src/mlDetector.threaded.test.js (correctness) and
- * `npm run bench:detectors` (the ~1.8x inference speedup; see
- * scanic-ml/MODEL_CARD.md).
+ * Pinned to 1 thread, the count the checker (src/baseline.ml.test.js) gets:
+ * it runs in jsdom, which the engine treats as a page without cross-origin
+ * isolation. Keeping generator and checker on the same config keeps the per
+ * phase timing budgets self-consistent. Corners do not depend on the thread
+ * count (src/mlDetector.test.js checks that 1 and 4 threads give identical
+ * results); `npm run bench:detectors` measures the threaded speedup.
  */
 function loadMlOptions() {
-  const distDir = path.join(rootDir, 'scanic-ml', 'dist');
-  const modelPath = path.join(distDir, 'doccornernet_lean.ort');
+  const modelPath = path.join(rootDir, 'scanic-ml', 'dist', 'doccornernet_lean.bin');
   if (!fs.existsSync(modelPath)) {
     console.error(
-      `ML model not found at ${modelPath}.\n` +
+      `ML weights not found at ${modelPath}.\n` +
       'Build/fetch the scanic-ml assets first (see scanic-ml/README.md).'
     );
     process.exit(1);
   }
-  return {
-    modelBytes: new Uint8Array(fs.readFileSync(modelPath)),
-    assetBaseUrl: `${pathToFileURL(distDir).href}/`
-  };
+  return { modelBytes: new Uint8Array(fs.readFileSync(modelPath)), numThreads: 1 };
 }
 
 const mlOptions = detector === 'ml' ? loadMlOptions() : null;
@@ -438,8 +431,8 @@ async function run() {
 
   ensureCleanDir(artifactsDir);
 
-  // Warm up before any timed runs: for the ML detector this pays the ORT
-  // session load / wasm compile cost once up front (otherwise it lands on
+  // Warm up before any timed runs: for the ML detector this pays the engine
+  // compile and weights load cost once up front (otherwise it lands on
   // whichever image happens to run first, wildly skewing that image's
   // numbers and the average). For classical this also warms the WASM Canny
   // module. Uses the first test image; result is discarded.

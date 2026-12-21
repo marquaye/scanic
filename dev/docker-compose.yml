@@ -7,4 +7,6 @@ services:
     volumes:
       - ../:/code
     working_dir: /code/wasm_blur
-    command: ["wasm-pack", "build", "--target", "web", "--out-dir", "./pkg"]
+    # wasm_blur through wasm-pack, then the standalone warp module with cargo,
+    # then the three builds of the ML engine (wasm_nn/build.sh).
+    command: ["sh", "-c", "wasm-pack build --target web --out-dir ./pkg && cd ../wasm_warp && cargo build --release && sh ../wasm_nn/build.sh"]

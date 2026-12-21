@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { scanDocument, extractDocument, Scanner, createCornerEditor } from './index.js';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import path from 'path';
@@ -238,6 +238,55 @@ describe('Regression Tests', () => {
       expect(fromCanvas.output.width).toBe(fromImageData.output.width);
       expect(fromCanvas.output.height).toBe(fromImageData.output.height);
       expect(Buffer.from(fromCanvas.output.data).equals(Buffer.from(fromImageData.output.data))).toBe(true);
+    }
+  });
+
+  it('gives the same pixels for the canvas and imagedata outputs', async () => {
+    const img = await loadImage(path.join(imagesDir, 'test-sized.png'));
+    const canvas = createCanvas(img.width, img.height);
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    const w = img.width;
+    const h = img.height;
+    const corners = { topLeft: { x: w * 0.2, y: h * 0.15 }, topRight: { x: w * 0.8, y: h * 0.1 }, bottomRight: { x: w * 0.85, y: h * 0.9 }, bottomLeft: { x: w * 0.15, y: h * 0.85 } };
+
+    const asCanvas = await extractDocument(canvas, corners, { output: 'canvas' });
+    const asImageData = await extractDocument(canvas, corners, { output: 'imagedata' });
+    const out = asCanvas.output;
+    expect(out.width).toBe(asImageData.output.width);
+    expect(out.height).toBe(asImageData.output.height);
+    const drawn = out.getContext('2d').getImageData(0, 0, out.width, out.height);
+    expect(Buffer.from(drawn.data).equals(Buffer.from(asImageData.output.data))).toBe(true);
+  });
+
+  it('extracts with the JS warp when WebAssembly is missing', async () => {
+    const img = await loadImage(path.join(imagesDir, 'test-sized.png'));
+    const canvas = createCanvas(img.width, img.height);
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    const w = img.width;
+    const h = img.height;
+    const corners = { topLeft: { x: w * 0.2, y: h * 0.15 }, topRight: { x: w * 0.8, y: h * 0.1 }, bottomRight: { x: w * 0.85, y: h * 0.9 }, bottomLeft: { x: w * 0.15, y: h * 0.85 } };
+    const withWasm = await extractDocument(canvas, corners, { output: 'imagedata' });
+
+    // iOS Lockdown Mode and node --jitless have no WebAssembly at all.
+    vi.resetModules();
+    vi.stubGlobal('WebAssembly', undefined);
+    try {
+      const { loadWarpModule } = await import('./warpWasm.js');
+      expect(await loadWarpModule()).toBeNull();
+      const fresh = await import('./index.js');
+      const withoutWasm = await fresh.extractDocument(canvas, corners, { output: 'imagedata' });
+      expect(withoutWasm.success).toBe(true);
+      expect(withoutWasm.output.width).toBe(withWasm.output.width);
+      expect(withoutWasm.output.height).toBe(withWasm.output.height);
+      // The WASM warp rounds its blend weights, so a channel can differ by 1.
+      const a = withWasm.output.data;
+      const b = withoutWasm.output.data;
+      let max = 0;
+      for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i] - b[i]));
+      expect(max).toBeLessThanOrEqual(1);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
     }
   });
 });

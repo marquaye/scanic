@@ -1,5 +1,10 @@
 # ML detection spike: DocCornerNet (SimCC) in the browser runtime
 
+> **Note:** historical research notes. scanic no longer uses onnxruntime-web:
+> the ML detector now runs on scanic's own WebAssembly engine
+> ([`wasm_nn`](../../wasm_nn/README.md)). The model in `model/` is still the
+> source of the shipped weights.
+
 Throwaway spike (step 1 of the ML-detection investigation) to answer two
 questions *in the web runtime path*, before committing to any architecture:
 

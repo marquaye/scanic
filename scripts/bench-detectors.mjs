@@ -3,20 +3,14 @@
  * Latency benchmark comparing the three detector execution paths:
  *
  *   classical   the pure-wasm classical pipeline (detector: 'classical')
- *   ml-st       ML detector, default thread count (1)
- *   ml-mt       ML detector, threaded: true (4 threads)
+ *   ml-st       ML detector, numThreads: 1
+ *   ml-mt       ML detector, numThreads: 4
  *
- * There is a single wasm build (pthread-capable, scanic-ml/dist/); ml-st and
- * ml-mt differ only in numThreads, not in which assets they load.
+ * ml-st runs the single thread relaxed SIMD build, ml-mt the threaded build
+ * on 4 worker_threads. Both use the local scanic-ml/dist weights.
  *
- * IMPORTANT — why each config runs in its own child process:
- * onnxruntime-web initializes its wasm heap + thread pool exactly ONCE per
- * process (its `initializeWebAssembly()` short-circuits on subsequent calls).
- * The very first InferenceSession locks the thread count for the whole process.
- * So a single-process benchmark that creates a 1-thread session and then a
- * 4-thread session actually runs BOTH on the pool the first one created,
- * reporting a bogus "no speedup". This orchestrator forks a clean process per
- * config so each ML run gets the thread count it asks for.
+ * Each config runs in its own child process so one config's warm caches and
+ * idle worker threads cannot affect another's numbers.
  *
  * Usage:
  *   node scripts/bench-detectors.mjs            # run all three, print a table
@@ -25,7 +19,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { fork } from 'node:child_process';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -48,22 +42,13 @@ function listTestImages() {
     .sort((a, b) => a.localeCompare(b));
 }
 
+const weightsPath = path.join(distDir, 'doccornernet_lean.bin');
+
 function mlOptionsFor(config) {
-  if (config === 'ml-st') {
-    return {
-      modelBytes: new Uint8Array(fs.readFileSync(path.join(distDir, 'doccornernet_lean.ort'))),
-      assetBaseUrl: `${pathToFileURL(distDir).href}/`,
-      threaded: false,
-      numThreads: 1,
-    };
-  }
-  // ml-mt: same wasm/model, just numThreads: 4
-  return {
-    modelBytes: new Uint8Array(fs.readFileSync(path.join(distDir, 'doccornernet_lean.ort'))),
-    assetBaseUrl: `${pathToFileURL(distDir).href}/`,
-    threaded: true,
-    numThreads: MULTI_THREAD_COUNT,
-  };
+  const modelBytes = new Uint8Array(fs.readFileSync(weightsPath));
+  return config === 'ml-st'
+    ? { modelBytes, numThreads: 1 }
+    : { modelBytes, numThreads: MULTI_THREAD_COUNT };
 }
 
 // ── Worker: measures one config in this (fresh) process ──────────────────────
@@ -88,7 +73,7 @@ async function runWorker(config) {
   const originalTable = console.table;
   console.table = () => {};
 
-  // Warm up once (pays ORT session load / wasm compile up front).
+  // Warm up once (pays the engine compile, weights load and worker start up front).
   await scanDocument(images[0], { mode: 'detect', maxProcessingDimension, detector, ml });
 
   const totalMsList = [];
@@ -140,12 +125,10 @@ function runChild(config) {
 }
 
 async function orchestrate() {
-  // Fail early with a clear message if the ML assets aren't built/fetched.
-  for (const p of [path.join(distDir, 'doccornernet_lean.ort'), path.join(distDir, 'ort-wasm-simd-threaded.wasm')]) {
-    if (!fs.existsSync(p)) {
-      console.error(`ML assets missing at ${p}. Build/fetch scanic-ml first (see scanic-ml/README.md).`);
-      process.exit(1);
-    }
+  // Fail early with a clear message if the ML weights aren't built/fetched.
+  if (!fs.existsSync(weightsPath)) {
+    console.error(`ML weights missing at ${weightsPath}. Build/fetch scanic-ml first (see scanic-ml/README.md).`);
+    process.exit(1);
   }
 
   console.log(`Benchmarking detectors over ${listTestImages().length} images × ${rounds} rounds (fresh process per config)…\n`);

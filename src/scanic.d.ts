@@ -123,22 +123,25 @@ export interface CornerEditor {
 }
 
 /**
- * Options for the optional ML detector (`detector: 'ml'`). The ONNX Runtime JS
- * API is bundled into scanic's ESM build as a lazy, code-split chunk (no extra
- * install); the model and custom wasm are lazy-loaded from the companion
- * `scanic-ml` package on a CDN by default. (UMD/CommonJS consumers must provide
- * `onnxruntime-web@1.27.x` themselves, as UMD can't code-split.)
+ * Options for the optional ML detector (`detector: 'ml'`). The ML code, with
+ * scanic's own WebAssembly inference engine inlined, is a lazy chunk of the
+ * ESM build (the UMD build loads the same chunk on first use). Only the model
+ * weights are fetched, from the companion `scanic-ml` package on a CDN by
+ * default.
  */
 export interface MlDetectorOptions {
-  /** Base URL for the wasm + `.ort` model. Default: scanic-ml on jsDelivr. */
+  /** Base URL for the weights file `doccornernet_lean.bin`. Default: scanic-ml@0.3.0 on jsDelivr. */
   assetBaseUrl?: string;
-  /** Explicit model URL (overrides `assetBaseUrl` for the model). */
+  /** Explicit weights URL (overrides `assetBaseUrl`). */
   modelUrl?: string;
-  /** Explicit wasm directory (overrides `assetBaseUrl` for the runtime wasm). */
+  /**
+   * @deprecated Ignored. The inference engine is inlined in scanic, so there is
+   * no wasm to locate.
+   */
   wasmPaths?: string;
-  /** Pre-fetched `.ort` model bytes (skips the network fetch). */
-  modelBytes?: Uint8Array;
-  /** Abort the model fetch after this many milliseconds. Default 30000; 0 disables the timeout. */
+  /** Pre-fetched `doccornernet_lean.bin` bytes (skips the network fetch). */
+  modelBytes?: Uint8Array | ArrayBuffer;
+  /** Abort the weights fetch after this many milliseconds. Default 30000; 0 disables the timeout. */
   modelFetchTimeoutMs?: number;
   /**
    * Forces `numThreads: 4`. Rarely needed: the default already uses threads
@@ -146,14 +149,10 @@ export interface MlDetectorOptions {
    */
   threaded?: boolean;
   /**
-   * ORT thread count. Defaults to `min(cores, 4)` on a cross-origin isolated
-   * page (COOP/COEP) or in Node, and to 1 where SharedArrayBuffer is
-   * unavailable, since threads cannot take effect there. 4 is the measured
-   * sweet spot: ~2x faster than 1 thread, while 8 is slower than 4.
-   *
-   * Only the first session created in a page or worker can set this: ORT locks
-   * its thread pool at that point, so a later differing value logs a warning
-   * and reuses the locked count.
+   * Inference thread count. Defaults to `min(cores, 4)`, at least 2, on a
+   * cross-origin isolated page (COOP/COEP) or in Node, and to 1 where threads
+   * cannot work (no SharedArrayBuffer, no Web Workers or no WebAssembly relaxed
+   * SIMD). A value above 1 there runs on 1 thread.
    */
   numThreads?: number;
   /** Minimum P(document) to report success. Default 0.5. */
@@ -165,8 +164,8 @@ export interface DetectionOptions {
   output?: 'canvas' | 'imagedata' | 'dataurl';
   /**
    * Detection backend. `'classical'` (default) is the pure-JS/WASM Canny
-   * pipeline. `'ml'` uses the optional DocCornerNet SimCC model via
-   * onnxruntime-web, more robust on cluttered/low-contrast photos.
+   * pipeline. `'ml'` uses the optional DocCornerNet SimCC model on scanic's
+   * WebAssembly inference engine, more robust on cluttered/low-contrast photos.
    */
   detector?: 'classical' | 'ml';
   /** Options forwarded to the ML detector when `detector: 'ml'`. */
@@ -215,6 +214,19 @@ export interface Timing {
   ms: string;
 }
 
+/** A contour traced in the edge map by the classical detector. */
+export interface DetectedContour {
+  /** Border number from the tracer. */
+  id: number;
+  /** Polygon vertices after collinear points were dropped. */
+  points: Point[];
+  /** Whether it is an outer border (false for a hole border). */
+  isOuter: boolean;
+  /** Area enclosed by `points`, in square pixels. */
+  area: number;
+  boundingBox: { minX: number; minY: number; maxX: number; maxY: number };
+}
+
 export interface ScannerResult {
   success: boolean;
   message: string;
@@ -241,7 +253,13 @@ export interface ScannerResult {
    */
   output: HTMLCanvasElement | ImageData | string | null;
   corners: CornerPoints | null;
-  contour: Point[] | null;
+  /**
+   * Classical detector: the traced contour the corners were found on, in the
+   * coordinates of the downscaled processing image (see
+   * `maxProcessingDimension`), not of the input image. `null` for the ML
+   * detector and when nothing was detected.
+   */
+  contour: DetectedContour | null;
   debug: any | null;
   timings: Timing[];
 }

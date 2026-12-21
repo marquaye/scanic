@@ -5,9 +5,9 @@
  * image in testImages/. Mirrors baseline.test.js but exercises
  * `scanDocument(image, { detector: 'ml' })` instead of the classical pipeline.
  *
- * Skips automatically (like src/mlDetector.test.js) when onnxruntime-web or the
- * companion scanic-ml/dist model assets aren't present, so it never breaks a
- * classical-only checkout.
+ * Skips automatically (like src/mlDetector.test.js) when the companion
+ * scanic-ml/dist weights aren't present, so it never breaks a classical-only
+ * checkout.
  *
  * Run `npm run baseline:update:ml` to regenerate the golden baseline file.
  * Run `npm test`                  to validate the current ML detector against it.
@@ -17,7 +17,7 @@ import { scanDocument } from './index.js';
 import { loadImage, ImageData as CanvasImageData, createCanvas } from '@napi-rs/canvas';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath, pathToFileURL } from 'url';
+import { fileURLToPath } from 'url';
 import { computeIoU, cornerErrors } from '../scripts/lib/polygonMetrics.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -26,7 +26,7 @@ const rootDir = path.resolve(__dirname, '..');
 const baselineFile = path.join(rootDir, 'testImages', 'baseline-results.ml.json');
 const groundTruthFile = path.join(rootDir, 'testImages', 'ground-truth.json');
 const distDir = path.join(rootDir, 'scanic-ml', 'dist');
-const modelPath = path.join(distDir, 'doccornernet_lean.ort');
+const modelPath = path.join(distDir, 'doccornernet_lean.bin');
 
 // DOM shims required for node-canvas + jsdom
 if (typeof globalThis.ImageData === 'undefined') {
@@ -124,20 +124,12 @@ function printTimingTable(imageName, mode, actualTimings, baselineTimings, actua
   ].join('\n'));
 }
 
-// Feature-detect the optional ML runtime + model assets before defining tests.
+// Feature-detect the local weights before defining tests (never the CDN).
 let available = false;
 let mlOptions = null;
-try {
-  await import('onnxruntime-web');
-  if (fs.existsSync(modelPath)) {
-    mlOptions = {
-      modelBytes: new Uint8Array(fs.readFileSync(modelPath)),
-      assetBaseUrl: `${pathToFileURL(distDir).href}/`
-    };
-    available = true;
-  }
-} catch {
-  available = false;
+if (fs.existsSync(modelPath)) {
+  mlOptions = { modelBytes: new Uint8Array(fs.readFileSync(modelPath)) };
+  available = true;
 }
 
 let baselineData;
@@ -157,7 +149,7 @@ beforeAll(async () => {
     groundTruthData = JSON.parse(fs.readFileSync(groundTruthFile, 'utf8')).images ?? {};
   }
 
-  // Warm up the ORT session (model load + wasm init) before timed assertions.
+  // Warm up the engine (wasm compile + weights) before timed assertions.
   const maxProcessingDimension = baselineData.scannerOptions?.maxProcessingDimension ?? 800;
   const warmupImagePath = path.join(rootDir, 'testImages', 'test.png');
   if (fs.existsSync(warmupImagePath)) {
@@ -183,7 +175,7 @@ describe('Baseline regression (ML detector, all test images)', () => {
   for (const imageName of imageFiles) {
     it(`${imageName}`, async () => {
       if (!available) {
-        console.warn('[baseline.ml.test] skipped: onnxruntime-web or scanic-ml/dist assets unavailable');
+        console.warn('[baseline.ml.test] skipped: scanic-ml/dist weights unavailable');
         return;
       }
 

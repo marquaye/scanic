@@ -1,0 +1,15 @@
+[package]
+name = "wasm_nn"
+version = "0.1.0"
+edition = "2021"
+
+# Inference engine for the DocCornerNet LEAN corner detector. A standalone
+# module without wasm-bindgen; build.sh produces the three variants scanic ships.
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

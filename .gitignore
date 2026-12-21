@@ -49,3 +49,13 @@ training/simcc_train/
 # Root-owned target/ from Docker; delete with: sudo rm -rf tract_bench tract_bench_wasm
 tract_bench/
 tract_bench_wasm/
+
+# Standalone warp module build output
+wasm_warp/target/
+
+# ML engine build output (all three variants, see wasm_nn/build.sh)
+wasm_nn/target/
+
+# Local demo/video capture output
+brag-output/
+brag-output-*/
