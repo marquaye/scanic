@@ -840,11 +840,6 @@
       color: var(--text);
     }
 
-    .stats-empty {
-      color: var(--text-3);
-      font-size: 12.5px;
-    }
-
     /* ---------- Responsive ---------- */
 
     @media (max-width: 960px) {
@@ -1059,7 +1054,6 @@
       </div>
 
       <div class="stats" id="stats">
-        <span class="stats-empty" id="statsEmpty">Results show up here: image size, processing time and confidence.</span>
         <dl class="stat" hidden><dt>Size</dt><dd id="statRes"></dd></dl>
         <dl class="stat" hidden><dt>Time</dt><dd id="statTime"></dd></dl>
         <dl class="stat" hidden><dt>Confidence</dt><dd id="statConf"></dd></dl>
@@ -1182,7 +1176,6 @@
     }
 
     function setStats({ size, time, confidence }) {
-      $('statsEmpty').hidden = true;
       document.querySelectorAll('.stat').forEach((el) => { el.hidden = false; });
       if (size !== undefined) $('statRes').textContent = size;
       if (time !== undefined) $('statTime').textContent = `${Math.round(time)} ms`;
