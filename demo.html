@@ -234,12 +234,7 @@
       font-size: 12.5px;
       color: var(--text-2);
       min-height: 1.5em;
-      transition: color 0.2s;
     }
-
-    .hint.is-loading { color: var(--accent); }
-    .hint.is-ready { color: var(--success); }
-    .hint.is-error { color: var(--danger); }
 
     /* Segmented control */
     .segmented {
@@ -281,46 +276,6 @@
     }
 
     .segmented button svg { width: 15px; height: 15px; }
-
-    .badge {
-      padding: 1px 6px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-size: 10px;
-      font-weight: 650;
-      letter-spacing: 0.02em;
-    }
-
-    /* Indeterminate loading line under the detector switch */
-    .progress {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      height: 2px;
-      overflow: hidden;
-      opacity: 0;
-      transition: opacity 0.2s;
-      pointer-events: none;
-    }
-
-    .progress.is-active { opacity: 1; }
-
-    .progress::after {
-      content: '';
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 40%;
-      background: linear-gradient(90deg, transparent, var(--accent), transparent);
-      animation: progress-slide 1.1s ease-in-out infinite;
-    }
-
-    @keyframes progress-slide {
-      from { left: -40%; }
-      to { left: 100%; }
-    }
 
     /* Upload */
     .dropzone {
@@ -986,7 +941,6 @@
     <aside class="panel">
       <section class="intro">
         <h1>Document scanning, right in the browser.</h1>
-        <p>Find the page, fix the perspective, export a clean scan. It all runs on your device in JavaScript and WebAssembly.</p>
       </section>
 
       <section class="group">
@@ -1038,19 +992,6 @@
           <button type="button" data-value="extract">Extract</button>
         </div>
         <p class="hint" id="modeHelp"></p>
-      </section>
-
-      <section class="group">
-        <div class="group-label">
-          Detector
-          <a href="https://marquaye.github.io/scanic/guide/ml-detection" target="_blank" rel="noopener">How it works</a>
-        </div>
-        <div class="segmented" id="detectorSwitch" role="group" aria-label="Detector">
-          <button type="button" data-value="classical">Classical</button>
-          <button type="button" data-value="ml">Neural <span class="badge">New</span></button>
-          <div class="progress" id="detectorProgress" aria-hidden="true"></div>
-        </div>
-        <p class="hint" id="detectorHelp" aria-live="polite"></p>
       </section>
 
     </aside>
@@ -1122,7 +1063,6 @@
         <dl class="stat" hidden><dt>Size</dt><dd id="statRes"></dd></dl>
         <dl class="stat" hidden><dt>Time</dt><dd id="statTime"></dd></dl>
         <dl class="stat" hidden><dt>Confidence</dt><dd id="statConf"></dd></dl>
-        <dl class="stat" hidden><dt>Detector</dt><dd id="statDetector"></dd></dl>
         <div class="install-cmd">
           <code>npm install scanic</code>
           <button type="button" class="icon-btn" id="btnCopy" aria-label="Copy install command">
@@ -1136,11 +1076,7 @@
   <script type="module">
     import { Scanner, scanDocument, extractDocument, createCornerEditor } from './scanic.js';
 
-    const scanner = new Scanner();
-    // Dedicated instance used only to warm up the ML engine (engine + weights)
-    // ahead of time; its initialize() lazy-loads the same code-split chunk
-    // scanDocument()/scanner.scan() use when { detector: 'ml' } is passed.
-    const mlScanner = new Scanner({ detector: 'ml' });
+    const scanner = new Scanner({ detector: 'ml' });
 
     // About 10 detections per second. The preview itself is the <video>, which
     // the browser plays at full frame rate for free; running detection on every
@@ -1163,10 +1099,6 @@
       detect: 'Outlines the page on the original photo.',
       extract: 'Crops the page and straightens its perspective.'
     };
-    const DETECTOR_HELP = {
-      classical: 'Geometry based. Fast, nothing to download.',
-      ml: 'Neural network. Copes better with clutter and low contrast.'
-    };
 
     const $ = (id) => document.getElementById(id);
 
@@ -1186,16 +1118,11 @@
     const btnDownload = $('btnDownload');
     const sourceSwitch = $('sourceSwitch');
     const modeSwitch = $('modeSwitch');
-    const detectorSwitch = $('detectorSwitch');
-    const detectorHelp = $('detectorHelp');
-    const detectorProgress = $('detectorProgress');
     const samplesContainer = $('samples');
 
     let source = 'image'; // 'image' | 'camera'
     let staticMode = 'detect'; // 'detect' | 'extract'
-    let detectorBackend = 'classical'; // 'classical' | 'ml'
     let mlModelReady = false; // true once the ML model has been fetched once
-    let mlLoadPromise = null; // in-flight preload, if any
 
     let currentImage = null; // the still being shown (image or captured frame)
     let currentCorners = null;
@@ -1260,11 +1187,10 @@
       if (size !== undefined) $('statRes').textContent = size;
       if (time !== undefined) $('statTime').textContent = `${Math.round(time)} ms`;
       if (confidence !== undefined) $('statConf').textContent = confidence;
-      $('statDetector').textContent = detectorBackend === 'ml' ? 'Neural' : 'Classical';
     }
 
     function formatConfidence(result) {
-      const value = detectorBackend === 'ml' ? result.score : result.confidence;
+      const value = result.score;
       return value == null ? 'n/a' : `${Math.round(value * 100)}%`;
     }
 
@@ -1273,64 +1199,6 @@
       if (window.matchMedia('(max-width: 960px)').matches) {
         viewer.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
-    }
-
-    // ---------- Detector ----------
-
-    function setDetectorHelp(text, state) {
-      detectorHelp.textContent = text;
-      detectorHelp.classList.remove('is-ready', 'is-loading', 'is-error');
-      if (state) detectorHelp.classList.add(state);
-    }
-
-    // Preload the ML engine and weights as soon as the backend is selected,
-    // so the first scan is instant instead of paying the ~2MB fetch mid-flow.
-    function preloadMlModel() {
-      if (mlModelReady) return Promise.resolve();
-      if (mlLoadPromise) return mlLoadPromise;
-
-      detectorProgress.classList.add('is-active');
-      setDetectorHelp('Loading the neural model (about 2 MB, once)…', 'is-loading');
-
-      mlLoadPromise = mlScanner.initialize()
-        .then(() => {
-          mlModelReady = true;
-          if (detectorBackend === 'ml') {
-            setDetectorHelp('Model ready.', 'is-ready');
-            setTimeout(() => {
-              if (detectorBackend === 'ml') setDetectorHelp(DETECTOR_HELP.ml);
-            }, 2000);
-          }
-        })
-        .catch((err) => {
-          console.error(err);
-          if (detectorBackend === 'ml') {
-            setDetectorHelp('Could not load the model. It will retry on the next scan.', 'is-error');
-          }
-        })
-        .finally(() => {
-          detectorProgress.classList.remove('is-active');
-          mlLoadPromise = null;
-        });
-      return mlLoadPromise;
-    }
-
-    function setDetectorBackend(value) {
-      if (value === detectorBackend && detectorHelp.textContent) return;
-      detectorBackend = value;
-      markSegmented(detectorSwitch, value);
-
-      if (value === 'ml' && !mlModelReady) {
-        preloadMlModel();
-      } else {
-        setDetectorHelp(DETECTOR_HELP[value]);
-      }
-      rescanCurrent();
-    }
-
-    function withDetectorOption(opts) {
-      if (detectorBackend === 'ml') opts.detector = 'ml';
-      return opts;
     }
 
     // ---------- Mode and source ----------
@@ -1507,7 +1375,6 @@
 
     async function processImage(image, { fromCamera = false } = {}) {
       const token = ++processToken;
-      const usingMl = detectorBackend === 'ml';
       // Captures always crop; uploads follow the Output switch.
       const mode = fromCamera ? 'extract' : staticMode;
       const width = image.naturalWidth || image.width;
@@ -1516,12 +1383,12 @@
       currentImage = image;
       currentCorners = null;
       currentFromCamera = fromCamera;
-      setBusy(usingMl && !mlModelReady ? 'Loading neural model…' : 'Detecting…');
+      setBusy(!mlModelReady ? 'Loading neural model…' : 'Detecting…');
 
       let result;
       const t0 = performance.now();
       try {
-        result = await scanDocument(image, withDetectorOption({ mode }));
+        result = await scanDocument(image, { detector: 'ml', mode });
       } catch (err) {
         console.error(err);
         if (token !== processToken) return;
@@ -1531,7 +1398,7 @@
       }
       if (token !== processToken) return;
       const elapsed = performance.now() - t0;
-      if (usingMl) mlModelReady = true;
+      mlModelReady = true;
 
       closeCornerEditor();
       setBusy(null);
@@ -1549,8 +1416,8 @@
         resultCanvas.height = height;
         ctx.drawImage(image, 0, 0);
         resultHeading = result.success
-          ? ['Detected page', 'Switch Output to Extract to crop it.']
-          : ['No document found', 'Try the neural detector, or set the corners by hand.'];
+          ? ['Detected page']
+          : ['No document found', 'Set the corners by hand to crop it.'];
       }
 
       setHeading(...resultHeading);
@@ -1572,7 +1439,7 @@
         confidence: result.success ? formatConfidence(result) : 'none'
       });
 
-      const confidence = usingMl ? result.score : result.confidence;
+      const confidence = result.score;
       if (currentCorners && confidence != null && confidence < AUTO_EDITOR_CONFIDENCE_THRESHOLD) {
         openCornerEditor(`Low confidence (${Math.round(confidence * 100)}%)`);
       }
@@ -1755,16 +1622,11 @@
 
       // Skip the work while the tab is hidden; the timer keeps ticking cheaply.
       if (!document.hidden) {
-        const usingMl = detectorBackend === 'ml';
         // The video goes in directly: no drawImage + getImageData copy at full
-        // resolution first. The confidence floor keeps the overlay from locking
-        // onto table or rug edges when no document is in view.
-        const result = await scanner.scan(
-          video,
-          withDetectorOption({ mode: 'detect', minDetectionConfidence: 0.5 })
-        );
+        // resolution first.
+        const result = await scanner.scan(video, { mode: 'detect' });
         if (session !== liveSession || stage.dataset.view !== 'live') return;
-        if (usingMl) mlModelReady = true;
+        mlModelReady = true;
 
         if (result.success && result.corners) {
           const confidence = formatConfidence(result);
@@ -1807,7 +1669,6 @@
 
     bindSegmented(sourceSwitch, setSource);
     bindSegmented(modeSwitch, setStaticMode);
-    bindSegmented(detectorSwitch, setDetectorBackend);
 
     $('fileInput').onchange = (e) => {
       processFile(e.target.files[0]);
@@ -1871,8 +1732,8 @@
 
     setSource('image');
     setStaticMode('detect');
-    setDetectorBackend('classical');
     loadSampleImages();
+    scanner.initialize().then(() => { mlModelReady = true; }).catch(() => {});
   </script>
 </body>
 </html>
