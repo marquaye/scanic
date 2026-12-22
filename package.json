@@ -30,6 +30,8 @@
     "test:coverage": "vitest run --coverage",
     "diagnose:quality": "node scripts/diagnose-quality.js",
     "bench:detectors": "node scripts/bench-detectors.mjs",
+    "bench:accuracy": "node scripts/bench-accuracy.mjs",
+    "bench:extract": "node scripts/bench-extract.mjs",
     "baseline:update": "node scripts/baseline.js --update",
     "baseline:check": "node scripts/baseline.js",
     "baseline:update:ml": "node scripts/baseline.js --update --detector=ml",

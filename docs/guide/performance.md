@@ -7,10 +7,13 @@ how to tune it for your workload.
 
 | Feature | Scanic | jscanify | OpenCV.js |
 | :--- | :--- | :--- | :--- |
-| **Download size** | **~100KB** | ~31MB | ~30MB |
+| **Download size** | **~150KB** (61KB gzipped) | ~31MB | ~30MB |
 | **Perspective speed** | **~10ms** | ~200ms | ~5ms |
 | **WASM optimized** | ✅ | ❌ | ✅ |
 | **TypeScript** | ✅ | ❌ | ✅ |
+
+For measured speed, accuracy and download size of both detectors, see
+[Benchmarks](/guide/benchmarks).
 
 ## Architecture
 

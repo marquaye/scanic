@@ -48,6 +48,7 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/getting-started' },
       { text: 'API', link: '/api/reference' },
+      { text: 'Benchmarks', link: '/guide/benchmarks' },
       { text: 'Playground', link: '/guide/getting-started#playground' },
       { text: 'Live Demo', link: '/demo/', target: '_blank', rel: 'noopener' },
       {
@@ -78,7 +79,8 @@ export default defineConfig({
             { text: 'React & Vue', link: '/guide/frameworks' },
             { text: 'Corner Editor', link: '/guide/corner-editor' },
             { text: 'ML Detection', link: '/guide/ml-detection' },
-            { text: 'Performance', link: '/guide/performance' }
+            { text: 'Performance', link: '/guide/performance' },
+            { text: 'Benchmarks', link: '/guide/benchmarks' }
           ]
         },
         {

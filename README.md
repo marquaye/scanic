@@ -121,7 +121,7 @@ if (result.success) {
 ```
 
 The model runs on scanic's own WebAssembly inference engine, bundled as lazy
-chunks (28 to 37 KB gzipped for what a page loads) that load only when you use `detector: 'ml'`. On
+chunks (29 to 37 KB gzipped for what a page loads) that load only when you use `detector: 'ml'`. On
 that first call scanic fetches the model weights (`doccornernet_lean.bin`,
 1.74 MB) from a CDN (the companion
 [`scanic-ml`](https://www.npmjs.com/package/scanic-ml) package). There is no

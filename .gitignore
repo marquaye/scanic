@@ -47,6 +47,7 @@ wasm_warp/target/
 # ML engine build output (all three variants, see wasm_nn/build.sh)
 wasm_nn/target/
 
-# Local demo/video capture output
+# Local demo/video capture and trailer render workspaces
 brag-output/
 brag-output-*/
+trailer/

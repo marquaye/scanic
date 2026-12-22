@@ -34,3 +34,23 @@
 .VPHero .image-src {
   border-radius: 18px;
 }
+
+/* Homepage v2 trailer showcase */
+.home-video-section {
+  max-width: 960px;
+  margin: 40px auto 48px;
+}
+
+.home-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  border: 1px solid var(--vp-c-divider);
+  background: #000;
+  box-shadow: 0 20px 50px -20px rgba(15, 23, 42, 0.35);
+}
+
+.dark .home-video {
+  box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.7);
+}

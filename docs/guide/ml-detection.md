@@ -21,8 +21,8 @@ npm install scanic
 
 There is no separate package to install. The model runs on scanic's own
 WebAssembly inference engine, which is bundled inside scanic as lazy chunks.
-A page loads the ML code and the one engine build it needs (about 75 to 100 KB,
-28 to 37 KB gzipped) only the first time you call
+A page loads the ML code and the one engine build it needs (about 77 to 100 KB,
+29 to 37 KB gzipped) only the first time you call
 `detector: 'ml'`. On that call scanic also fetches the model weights
 (`doccornernet_lean.bin`, 1.74 MB) from a CDN. That is the only download, and
 there is no wasm file to host.
@@ -174,7 +174,7 @@ app you fully control the server for).
 
 | | Classical (default) | ML (`detector: 'ml'`) |
 | :--- | :--- | :--- |
-| Extra download | none | 28 to 37 KB gzipped JS, then 1.74 MB of weights on first use |
+| Extra download | none | 29 to 37 KB gzipped JS, then 1.74 MB of weights on first use |
 | Dependencies | none | none. The engine is bundled, the weights come from a CDN |
 | Detection time (Node, Core Ultra 7 155H) | about 9 ms | about 6.5 ms on 1 thread, 3.3 ms on 4 threads |
 | Clean documents | excellent | excellent |

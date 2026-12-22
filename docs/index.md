@@ -41,6 +41,23 @@ features:
     details: A built-in, touch-friendly corner editor lets users fine-tune detected corners before extraction.
 ---
 
+<script setup>
+import { withBase } from 'vitepress'
+</script>
+
+<div class="home-video-section">
+  <video
+    class="home-video"
+    :src="withBase('/scanic-v2-trailer.mp4')"
+    :poster="withBase('/scanic-v2-poster.jpg')"
+    controls
+    playsinline
+    preload="metadata"
+  >
+    Your browser does not support HTML5 video.
+  </video>
+</div>
+
 ## Quick start
 
 ::: code-group
