@@ -21,11 +21,11 @@ export default defineConfig({
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:url', content: 'https://marquaye.github.io/scanic/' }],
     ['meta', { property: 'og:title', content: 'Scanic: Modern document scanner' }],
-    ['meta', { property: 'og:description', content: 'Document edge detection and perspective correction in the browser and Node.js. ~100KB, WASM-accelerated.' }],
+    ['meta', { property: 'og:description', content: 'Document edge detection, neural corner detection, and SIMD perspective correction in the browser and Node.js. 61 KB gzipped, WASM-accelerated.' }],
     ['meta', { property: 'og:image', content: 'https://marquaye.github.io/scanic/scanic-logo-bg.png' }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
     ['meta', { name: 'twitter:title', content: 'Scanic: Modern document scanner' }],
-    ['meta', { name: 'twitter:description', content: 'Document edge detection and perspective correction in the browser and Node.js. ~100KB, WASM-accelerated.' }],
+    ['meta', { name: 'twitter:description', content: 'Document edge detection, neural corner detection, and SIMD perspective correction in the browser and Node.js. 61 KB gzipped, WASM-accelerated.' }],
     ['meta', { name: 'twitter:image', content: 'https://marquaye.github.io/scanic/scanic-logo-bg.png' }]
   ],
 

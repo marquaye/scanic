@@ -20,9 +20,15 @@ async function scan(img) {
 ```js
 // File input → Image → scan
 document.querySelector('#file').addEventListener('change', (e) => {
+  const file = e.target.files[0]
+  if (!file) return
+  const url = URL.createObjectURL(file)
   const img = new Image()
-  img.onload = () => scan(img)
-  img.src = URL.createObjectURL(e.target.files[0])
+  img.onload = () => {
+    URL.revokeObjectURL(url)
+    scan(img)
+  }
+  img.src = url
 })
 ```
 

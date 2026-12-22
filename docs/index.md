@@ -4,7 +4,7 @@ layout: home
 hero:
   name: Scanic
   text: Document scanning for the modern Web
-  tagline: Professional-grade edge detection and perspective correction in the browser and Node.js, powered by Rust/WebAssembly. Under 100KB, ~10ms transforms.
+  tagline: Edge detection, neural corner detection, and SIMD perspective correction in the browser and Node.js. 61 KB gzipped, powered by Rust/WebAssembly.
   image:
     src: /scanic-logo-bg.png
     alt: Scanic
@@ -23,13 +23,13 @@ hero:
 features:
   - icon: ⚡
     title: Near-native speed
-    details: Rust/WASM handles the CPU-heavy edge detection; a fast bilinear inverse-map warp does perspective correction in under 10ms.
+    details: SIMD WebAssembly powers both edge detection (~9 ms) and multi-threaded perspective warps, with an optional neural detector down to 1.5–3.3 ms.
   - icon: 📦
     title: Featherweight
-    details: Under 100KB gzipped, versus 30MB+ for OpenCV.js. The WASM is inlined, so there are no extra files to host or fetch.
+    details: 61 KB gzipped core versus 30 MB+ for OpenCV.js. All WebAssembly is inlined, so there are no extra files to host or configure.
   - icon: 🎯
-    title: Accurate detection
-    details: Robust document contour detection with an adaptive multi-pass cascade that holds up even in low-contrast, noisy photos.
+    title: Classical + Neural detection
+    details: Fast geometry-based Canny cascade by default, plus an opt-in neural detector (detector:'ml') on Scanic's own WASM engine for cluttered or low-contrast photos.
   - icon: 🛠️
     title: Modern API
     details: Clean, promise-based API with full TypeScript support. One call to detect, one call to extract.

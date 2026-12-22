@@ -48,7 +48,7 @@ const result = await scanDocument(img, { mode: 'extract', output: 'canvas' })
 | `mode` | `'detect' \| 'extract'` | `'detect'` | `detect` returns coordinates; `extract` returns the warped image. |
 | `output` | `'canvas' \| 'imagedata' \| 'dataurl'` | `'canvas'` | Format of the returned processed image. |
 | `detector` | `'classical' \| 'ml'` | `'classical'` | Detection backend. `'ml'` uses the optional DocCornerNet model, see the [ML Detection guide](/guide/ml-detection). |
-| `ml` | `MlDetectorOptions` | - | Options for the ML detector (`assetBaseUrl`, `modelUrl`, `numThreads`, `minScore`, …). Only used when `detector: 'ml'`. |
+| `ml` | `MlDetectorOptions` | - | Options for the ML detector (`assetBaseUrl`, `modelUrl`, `modelBytes`, `numThreads`, `minScore`, …). Only used when `detector: 'ml'`. |
 | `maxProcessingDimension` | `number` | `800` | Downscale to this size for detection (faster). Classical only. |
 | `lowThreshold` | `number` | adaptive | Lower Canny threshold. Omit (with `highThreshold`) for adaptive. |
 | `highThreshold` | `number` | adaptive | Upper Canny threshold. |

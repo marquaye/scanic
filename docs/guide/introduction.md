@@ -5,9 +5,10 @@ the edges of a document in a photo, then straightens and crops it into a clean,
 flat image, the same "scan from a photo" experience you get in mobile scanner
 apps, but running entirely in the browser or in Node.js.
 
-It combines **Rust-powered WebAssembly** for the pixel-crunching parts (blur,
-edge detection, morphology) with a **fast bilinear inverse-map warp** for
-perspective correction, giving near-native performance in a tiny package.
+It combines **Rust-powered SIMD WebAssembly** for edge detection, contour
+tracing, and multi-threaded perspective warps with an optional **neural corner
+detector** (`detector: 'ml'`) running on Scanic's own WebAssembly inference
+engine — giving near-native performance in a tiny package.
 
 ## Why Scanic?
 
@@ -20,11 +21,14 @@ Scanic bridges the gap:
 
 | | Scanic | jscanify | OpenCV.js |
 | :--- | :--- | :--- | :--- |
-| **Download size** | **~100KB** | ~31MB | ~30MB |
-| **Perspective speed** | **~10ms** | ~200ms | ~5ms |
+| **Download size** | **~153 KB** (61 KB gzipped) | ~31 MB | ~30 MB |
+| **Perspective speed** | **~6–18 ms** (SIMD WASM) | ~200 ms | ~5 ms |
 | **WASM optimized** | ✅ | ❌ | ✅ |
-| **GPU acceleration** | ✅ | ❌ | ❌ |
+| **Optional neural ML** | ✅ | ❌ | ❌ |
 | **TypeScript** | ✅ | ❌ | ✅ |
+
+For full measured timings, accuracy, and bundle sizes, see
+[Benchmarks](/guide/benchmarks).
 
 ## What you can build
 

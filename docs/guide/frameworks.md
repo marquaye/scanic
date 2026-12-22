@@ -21,8 +21,10 @@ export function DocumentScanner() {
   const onFile = (e) => {
     const file = e.target.files[0]
     if (!file) return
+    const url = URL.createObjectURL(file)
     const img = new Image()
     img.onload = async () => {
+      URL.revokeObjectURL(url)
       setBusy(true)
       setError(null)
       try {
@@ -35,7 +37,7 @@ export function DocumentScanner() {
         setBusy(false)
       }
     }
-    img.src = URL.createObjectURL(file)
+    img.src = url
   }
 
   return (
@@ -61,8 +63,10 @@ const output = ref(null)
 const onFile = (e) => {
   const file = e.target.files[0]
   if (!file) return
+  const url = URL.createObjectURL(file)
   const img = new Image()
   img.onload = async () => {
+    URL.revokeObjectURL(url)
     busy.value = true
     error.value = null
     try {
@@ -75,7 +79,7 @@ const onFile = (e) => {
       busy.value = false
     }
   }
-  img.src = URL.createObjectURL(file)
+  img.src = url
 }
 </script>
 

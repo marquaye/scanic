@@ -7,8 +7,8 @@ how to tune it for your workload.
 
 | Feature | Scanic | jscanify | OpenCV.js |
 | :--- | :--- | :--- | :--- |
-| **Download size** | **~150KB** (61KB gzipped) | ~31MB | ~30MB |
-| **Perspective speed** | **~10ms** | ~200ms | ~5ms |
+| **Download size** | **~153 KB** (61 KB gzipped) | ~31 MB | ~30 MB |
+| **Perspective speed** | **~6–18 ms** (SIMD WASM) | ~200 ms | ~5 ms |
 | **WASM optimized** | ✅ | ❌ | ✅ |
 | **TypeScript** | ✅ | ❌ | ✅ |
 
@@ -19,13 +19,15 @@ For measured speed, accuracy and download size of both detectors, see
 
 Scanic uses a **hybrid JavaScript + WebAssembly** approach:
 
-- **JavaScript layer**: high-level API, DOM/canvas handling, contour logic, workflow coordination.
+- **JavaScript layer**: high-level API, DOM/canvas handling, contour scoring & corner selection, worker coordination.
 - **WebAssembly layer**: the CPU-intensive inner loops:
-  - Gaussian blur with SIMD
-  - Canny edge detection with hysteresis thresholding
+  - Grayscale conversion & Gaussian blur with SIMD
   - Sobel gradient calculations
   - Non-maximum suppression (edge thinning)
+  - Canny hysteresis thresholding
   - Morphological dilation
+  - In-place Suzuki contour tracing
+  - Optional neural corner detector inference (`wasm_nn`)
 
 The perspective warp uses a **per-pixel bilinear inverse-map**: for each output
 pixel, the inverse perspective matrix locates the corresponding source

@@ -9,9 +9,24 @@
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="preload" href="https://cdn.jsdelivr.net/npm/scanic-ml@0.3.0/dist/doccornernet_lean.bin" as="fetch" crossorigin>
   <script>
+    const params = new URLSearchParams(location.search);
+    if (params.get('embed') === '1') {
+      document.documentElement.classList.add('is-embed');
+    }
+    const initialTheme = params.get('theme');
+    if (initialTheme === 'dark' || initialTheme === 'light') {
+      document.documentElement.dataset.theme = initialTheme;
+    }
+    window.addEventListener('message', (event) => {
+      if (event.origin !== location.origin) return;
+      if (event.data?.type === 'scanic-theme') {
+        document.documentElement.dataset.theme = event.data.dark ? 'dark' : 'light';
+      }
+    });
+
     // Enable cross-origin isolation on static hosts (e.g. GitHub Pages) so
     // WebAssembly ML inference can use SharedArrayBuffer worker threads.
-    if (!window.crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigator) {
+    if (window.self === window.top && !window.crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('./coi-sw.js', { scope: './' }).then((reg) => {
         const reloadOnce = () => {
           try {
@@ -62,8 +77,30 @@
       --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
     }
 
+    :root[data-theme="dark"] {
+      --bg: #0b0c0f;
+      --surface: #121317;
+      --surface-2: #191a1f;
+      --surface-active: #272932;
+      --border: #23252c;
+      --border-strong: #31343d;
+      --text: #ececf0;
+      --text-2: #a3a7b2;
+      --text-3: #6e7380;
+      --accent: #818cf8;
+      --accent-hover: #6366f1;
+      --accent-fg: #0b0c0f;
+      --accent-soft: rgb(129 140 248 / 0.14);
+      --success: #4ade80;
+      --danger: #f87171;
+      --stage: #07080a;
+      --stage-border: #1c1e24;
+      --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+      --shadow-md: 0 10px 30px -10px rgb(0 0 0 / 0.6);
+    }
+
     @media (prefers-color-scheme: dark) {
-      :root {
+      :root:not([data-theme="light"]) {
         --bg: #0b0c0f;
         --surface: #121317;
         --surface-2: #191a1f;
@@ -937,6 +974,77 @@
         transition-duration: 0.01ms !important;
       }
     }
+
+    /* Compact embed mode (?embed=1, used inside the VitePress docs playground) */
+    html.is-embed .topbar,
+    html.is-embed .intro,
+    html.is-embed .install-cmd {
+      display: none;
+    }
+
+    html.is-embed .workspace {
+      grid-template-columns: 248px minmax(0, 1fr);
+      gap: 16px;
+      max-width: none;
+      padding: 16px;
+      height: 100dvh;
+      min-height: 0;
+    }
+
+    html.is-embed .panel {
+      gap: 14px;
+      overflow-y: auto;
+      margin: 0;
+      padding: 0;
+    }
+
+    html.is-embed .samples {
+      grid-template-columns: repeat(4, 1fr);
+      grid-auto-flow: row;
+      grid-auto-columns: unset;
+      overflow: visible;
+      margin: 0;
+      padding: 0;
+      gap: 6px;
+    }
+
+    html.is-embed .dropzone {
+      padding: 10px 12px;
+      gap: 10px;
+    }
+
+    html.is-embed .stage {
+      flex: 1;
+      height: auto;
+      min-height: 0;
+    }
+
+    html.is-embed .result-layer {
+      padding: 16px;
+    }
+
+    @media (max-width: 620px) {
+      html.is-embed .workspace {
+        grid-template-columns: minmax(0, 1fr);
+        height: auto;
+      }
+
+      html.is-embed .panel {
+        overflow: visible;
+      }
+
+      html.is-embed .samples {
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: 64px;
+        overflow-x: auto;
+      }
+
+      html.is-embed .stage {
+        flex: none;
+        height: 360px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -1239,6 +1347,7 @@
     }
 
     function revealViewer() {
+      if (document.documentElement.classList.contains('is-embed')) return;
       // On narrow screens the viewer sits below the controls.
       if (window.matchMedia('(max-width: 960px)').matches) {
         viewer.scrollIntoView({ behavior: 'smooth', block: 'start' });

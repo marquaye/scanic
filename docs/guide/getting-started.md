@@ -75,12 +75,15 @@ import { scanDocument } from 'scanic'
 
 document.querySelector('#file').addEventListener('change', (e) => {
   const file = e.target.files[0]
+  if (!file) return
+  const url = URL.createObjectURL(file)
   const img = new Image()
   img.onload = async () => {
+    URL.revokeObjectURL(url)
     const result = await scanDocument(img, { mode: 'extract' })
     if (result.success) document.body.appendChild(result.output)
   }
-  img.src = URL.createObjectURL(file)
+  img.src = url
 })
 ```
 

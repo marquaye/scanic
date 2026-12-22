@@ -2,7 +2,7 @@
 
 Scanic works in Electron's renderer process just like in any browser. Import it
 and call `scanDocument`. Because the renderer is Chromium, the WASM core and the
-Canvas warp are both available on modern Electron versions.
+SIMD perspective warp are both available on modern Electron versions.
 
 ```js
 import { scanDocument } from 'scanic'
@@ -39,4 +39,4 @@ On anything older, Scanic still functions via its JS fallback.
 ## Node integration vs. renderer
 
 - **Renderer (recommended):** use Scanic directly, exactly like in a browser.
-- **Main / Node context:** treat it like [Node.js](/guide/nodejs): provide `canvas` and `jsdom` globals.
+- **Main / Node context:** treat it like [Node.js](/guide/nodejs): provide `@napi-rs/canvas` and `jsdom` globals.
