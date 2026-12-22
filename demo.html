@@ -7,6 +7,32 @@
   <title>Scanic Demo · Document scanning in the browser</title>
   <meta name="description" content="Detect, crop and straighten documents right in the browser. Scanic runs locally in JavaScript and WebAssembly.">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="preload" href="https://cdn.jsdelivr.net/npm/scanic-ml@0.3.0/dist/doccornernet_lean.bin" as="fetch" crossorigin>
+  <script>
+    // Enable cross-origin isolation on static hosts (e.g. GitHub Pages) so
+    // WebAssembly ML inference can use SharedArrayBuffer worker threads.
+    if (!window.crossOriginIsolated && window.isSecureContext && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./coi-sw.js', { scope: './' }).then((reg) => {
+        const reloadOnce = () => {
+          try {
+            if (sessionStorage.getItem('scanic-coi')) return;
+            sessionStorage.setItem('scanic-coi', '1');
+          } catch {}
+          location.reload();
+        };
+        if (reg.active && !navigator.serviceWorker.controller) {
+          reloadOnce();
+        } else if (reg.installing || reg.waiting) {
+          const sw = reg.installing || reg.waiting;
+          sw.addEventListener('statechange', () => {
+            if (sw.state === 'activated') reloadOnce();
+          });
+        }
+      }).catch(() => {});
+    } else if (window.crossOriginIsolated) {
+      try { sessionStorage.removeItem('scanic-coi'); } catch {}
+    }
+  </script>
   <style>
     :root {
       --bg: #f6f6f7;
@@ -1120,6 +1146,10 @@
 
     let currentImage = null; // the still being shown (image or captured frame)
     let currentCorners = null;
+    let currentConfidence = null;
+    let currentDetectMs = null;
+    let currentExtractedCanvas = null;
+    let currentExtractMs = null;
     let currentFromCamera = false;
     let resultHeading = null; // heading to restore when the editor is canceled
     let activeCornerEditor = null;
@@ -1175,10 +1205,31 @@
       toastTimer = setTimeout(() => { toast.hidden = true; }, 3800);
     }
 
+    function formatTime(ms) {
+      return ms < 10 ? `${ms.toFixed(1)} ms` : `${Math.round(ms)} ms`;
+    }
+
+    function computeElapsedMs(timings, fallbackMs) {
+      if (!Array.isArray(timings)) return fallbackMs;
+      const steps = new Set(['ML Preprocess', 'ML Inference', 'Perspective Transform', 'Output Conversion']);
+      let sum = 0;
+      let matched = false;
+      for (const t of timings) {
+        if (steps.has(t.step)) {
+          const val = Number.parseFloat(t.ms);
+          if (Number.isFinite(val)) {
+            sum += val;
+            matched = true;
+          }
+        }
+      }
+      return matched ? sum : fallbackMs;
+    }
+
     function setStats({ size, time, confidence }) {
       document.querySelectorAll('.stat').forEach((el) => { el.hidden = false; });
       if (size !== undefined) $('statRes').textContent = size;
-      if (time !== undefined) $('statTime').textContent = `${Math.round(time)} ms`;
+      if (time !== undefined) $('statTime').textContent = formatTime(time);
       if (confidence !== undefined) $('statConf').textContent = confidence;
     }
 
@@ -1201,14 +1252,73 @@
       staticMode = mode;
       markSegmented(modeSwitch, mode);
       $('modeHelp').textContent = MODE_HELP[mode];
-      rescanCurrent();
+      switchCurrentMode();
     }
 
-    // Re-run the current still with new settings, so toggles feel instant.
-    function rescanCurrent() {
+    // Switch between Detect and Extract using cached corners/output without
+    // re-running ML inference.
+    async function switchCurrentMode() {
       if (!currentImage || currentFromCamera) return;
       if (stage.dataset.view !== 'result' && stage.dataset.view !== 'editor') return;
-      processImage(currentImage);
+      if (!currentCorners) {
+        processImage(currentImage);
+        return;
+      }
+
+      const token = ++processToken;
+      closeCornerEditor();
+      const width = currentImage.naturalWidth || currentImage.width;
+      const height = currentImage.naturalHeight || currentImage.height;
+
+      if (staticMode === 'detect') {
+        renderDetectedResult(currentImage, width, height, currentCorners);
+        setStats({
+          size: `${width} × ${height}`,
+          time: currentDetectMs ?? 0,
+          confidence: currentConfidence ?? 'n/a'
+        });
+        return;
+      }
+
+      if (currentExtractedCanvas) {
+        renderExtractedResult(currentExtractedCanvas);
+        setStats({
+          size: `${width} × ${height}`,
+          time: currentExtractMs ?? 0,
+          confidence: currentConfidence ?? 'n/a'
+        });
+        return;
+      }
+
+      setBusy('Extracting…');
+      const t0 = performance.now();
+      let extracted;
+      try {
+        extracted = await extractDocument(currentImage, currentCorners, { output: 'canvas' });
+      } catch (err) {
+        console.error(err);
+        if (token !== processToken) return;
+        setBusy(null);
+        showToast('Could not extract this image.', 'error');
+        return;
+      }
+      if (token !== processToken) return;
+      const elapsed = performance.now() - t0;
+      setBusy(null);
+
+      if (!extracted.success || !extracted.output) {
+        showToast('Could not extract this image.', 'error');
+        return;
+      }
+
+      currentExtractedCanvas = extracted.output;
+      currentExtractMs = elapsed;
+      renderExtractedResult(extracted.output);
+      setStats({
+        size: `${width} × ${height}`,
+        time: elapsed,
+        confidence: currentConfidence ?? 'n/a'
+      });
     }
 
     function setSource(value) {
@@ -1307,6 +1417,7 @@
 
     function loadSampleImages() {
       samplesContainer.innerHTML = '';
+      let firstSample = null;
 
       SAMPLE_IMAGES.forEach((fileName, index) => {
         const button = document.createElement('button');
@@ -1315,20 +1426,33 @@
         button.title = fileName;
         button.setAttribute('aria-label', `Sample ${index + 1}`);
 
+        const fullSrc = `testImages/${encodeURIComponent(fileName)}`;
+        const thumbSrc = `testImages/thumbs/${encodeURIComponent(fileName)}.jpg`;
+
         const img = document.createElement('img');
-        img.src = `testImages/${encodeURIComponent(fileName)}`;
+        img.src = thumbSrc;
         img.alt = '';
-        img.loading = 'lazy';
+        img.loading = index < 4 ? 'eager' : 'lazy';
         img.decoding = 'async';
-        img.onerror = () => button.remove();
+        img.onerror = () => {
+          if (!img.dataset.fallback) {
+            img.dataset.fallback = '1';
+            img.src = fullSrc;
+          } else {
+            button.remove();
+          }
+        };
 
         button.appendChild(img);
         button.onclick = () => {
           markSample(button);
-          processUrl(img.src);
+          processUrl(fullSrc);
         };
         samplesContainer.appendChild(button);
+        if (!firstSample) firstSample = { button, url: fullSrc };
       });
+
+      return firstSample;
     }
 
     function markSample(active) {
@@ -1337,10 +1461,10 @@
       });
     }
 
-    function processUrl(url) {
+    function processUrl(url, options) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.onload = () => processImage(img);
+      img.onload = () => processImage(img, options);
       img.onerror = () => showToast('Could not load this image.', 'error');
       img.src = url;
     }
@@ -1366,7 +1490,40 @@
       img.src = url;
     }
 
-    async function processImage(image, { fromCamera = false } = {}) {
+    function renderExtractedResult(output) {
+      const ctx = resultCanvas.getContext('2d');
+      resultCanvas.width = output.width;
+      resultCanvas.height = output.height;
+      ctx.drawImage(output, 0, 0);
+      resultHeading = ['Extracted page', `${output.width} × ${output.height}, perspective corrected`];
+      setHeading(...resultHeading);
+      setView('result');
+      restartResultAnimation();
+    }
+
+    function renderDetectedResult(image, width, height, corners) {
+      const ctx = resultCanvas.getContext('2d');
+      resultCanvas.width = width;
+      resultCanvas.height = height;
+      ctx.drawImage(image, 0, 0);
+      resultHeading = corners
+        ? ['Detected page']
+        : ['No document found', 'Set the corners by hand to crop it.'];
+      setHeading(...resultHeading);
+      setView('result');
+      restartResultAnimation();
+
+      if (corners) {
+        // The canvas is laid out now, so its on-screen scale is known.
+        const unit = Math.max(1, resultCanvas.width / Math.max(1, resultCanvas.clientWidth));
+        drawDetectionOverlay(ctx, corners, {
+          unit,
+          bounds: { x: 0, y: 0, width: resultCanvas.width, height: resultCanvas.height }
+        });
+      }
+    }
+
+    async function processImage(image, { fromCamera = false, scroll = true } = {}) {
       const token = ++processToken;
       // Captures always crop; uploads follow the Output switch.
       const mode = fromCamera ? 'extract' : staticMode;
@@ -1375,6 +1532,10 @@
 
       currentImage = image;
       currentCorners = null;
+      currentConfidence = null;
+      currentDetectMs = null;
+      currentExtractedCanvas = null;
+      currentExtractMs = null;
       currentFromCamera = fromCamera;
       setBusy(!mlModelReady ? 'Loading neural model…' : 'Detecting…');
 
@@ -1390,46 +1551,35 @@
         return;
       }
       if (token !== processToken) return;
-      const elapsed = performance.now() - t0;
+      const wallMs = performance.now() - t0;
+      const elapsed = computeElapsedMs(result.timings, wallMs);
       mlModelReady = true;
 
       closeCornerEditor();
       setBusy(null);
 
-      const ctx = resultCanvas.getContext('2d');
       currentCorners = result.success ? result.corners || null : null;
+      currentConfidence = result.success ? formatConfidence(result) : 'none';
+      currentDetectMs = computeElapsedMs(
+        result.timings?.filter((t) => t.step === 'ML Preprocess' || t.step === 'ML Inference'),
+        elapsed
+      );
 
       if (result.success && mode === 'extract') {
-        resultCanvas.width = result.output.width;
-        resultCanvas.height = result.output.height;
-        ctx.drawImage(result.output, 0, 0);
-        resultHeading = ['Extracted page', `${result.output.width} × ${result.output.height}, perspective corrected`];
+        currentExtractedCanvas = result.output;
+        currentExtractMs = computeElapsedMs(
+          result.timings?.filter((t) => t.step === 'Perspective Transform' || t.step === 'Output Conversion'),
+          elapsed
+        );
+        renderExtractedResult(result.output);
       } else {
-        resultCanvas.width = width;
-        resultCanvas.height = height;
-        ctx.drawImage(image, 0, 0);
-        resultHeading = result.success
-          ? ['Detected page']
-          : ['No document found', 'Set the corners by hand to crop it.'];
-      }
-
-      setHeading(...resultHeading);
-      setView('result');
-      restartResultAnimation();
-
-      if (result.success && mode === 'detect' && currentCorners) {
-        // The canvas is laid out now, so its on-screen scale is known.
-        const unit = Math.max(1, resultCanvas.width / Math.max(1, resultCanvas.clientWidth));
-        drawDetectionOverlay(ctx, currentCorners, {
-          unit,
-          bounds: { x: 0, y: 0, width: resultCanvas.width, height: resultCanvas.height }
-        });
+        renderDetectedResult(image, width, height, currentCorners);
       }
 
       setStats({
         size: `${width} × ${height}`,
         time: elapsed,
-        confidence: result.success ? formatConfidence(result) : 'none'
+        confidence: currentConfidence
       });
 
       const confidence = result.score;
@@ -1437,7 +1587,7 @@
         openCornerEditor(`Low confidence (${Math.round(confidence * 100)}%)`);
       }
 
-      revealViewer();
+      if (scroll) revealViewer();
     }
 
     function restartResultAnimation() {
@@ -1487,12 +1637,16 @@
     }
 
     async function applyManualCorners(corners) {
+      const t0 = performance.now();
       const extracted = await extractDocument(currentImage, corners, { output: 'canvas' });
       if (!extracted.success || !extracted.output) {
         throw new Error(extracted.message || 'Manual extraction failed');
       }
+      const elapsed = performance.now() - t0;
 
       closeCornerEditor();
+      currentExtractedCanvas = extracted.output;
+      currentExtractMs = elapsed;
       resultCanvas.width = extracted.output.width;
       resultCanvas.height = extracted.output.height;
       resultCanvas.getContext('2d').drawImage(extracted.output, 0, 0);
@@ -1500,6 +1654,7 @@
       setHeading(...resultHeading);
       setView('result');
       restartResultAnimation();
+      setStats({ time: elapsed });
     }
 
     // ---------- Live camera ----------
@@ -1621,15 +1776,16 @@
         if (session !== liveSession || stage.dataset.view !== 'live') return;
         mlModelReady = true;
 
+        const liveMs = computeElapsedMs(result.timings, performance.now() - t0);
         if (result.success && result.corners) {
           const confidence = formatConfidence(result);
           drawLiveOverlay(result.corners);
           setLiveLocked(true, confidence);
-          setStats({ time: performance.now() - t0, confidence });
+          setStats({ time: liveMs, confidence });
         } else {
           clearLiveOverlay();
           setLiveLocked(false);
-          setStats({ time: performance.now() - t0, confidence: 'searching' });
+          setStats({ time: liveMs, confidence: 'searching' });
         }
       }
 
@@ -1725,8 +1881,12 @@
 
     setSource('image');
     setStaticMode('detect');
-    loadSampleImages();
-    scanner.initialize().then(() => { mlModelReady = true; }).catch(() => {});
+    const firstSample = loadSampleImages();
+    scanner.initialize().catch(() => {});
+    if (firstSample) {
+      markSample(firstSample.button);
+      processUrl(firstSample.url, { scroll: false });
+    }
   </script>
 </body>
 </html>

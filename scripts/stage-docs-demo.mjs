@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 /**
  * Stages the existing interactive demo as a static asset for the VitePress docs
@@ -13,6 +14,7 @@ import path from 'path';
 
 const root = process.cwd();
 const target = path.join(root, 'docs', 'public', 'demo');
+const THUMB_SIZE = 180;
 
 function copyFile(src, dest) {
   if (!fs.existsSync(src)) {
@@ -23,6 +25,22 @@ function copyFile(src, dest) {
   fs.copyFileSync(src, dest);
 }
 
+async function generateThumbnail(srcPath, destPath) {
+  const img = await loadImage(srcPath);
+  const side = Math.min(img.width, img.height);
+  const sx = (img.width - side) / 2;
+  const sy = (img.height - side) / 2;
+
+  const canvas = createCanvas(THUMB_SIZE, THUMB_SIZE);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, sx, sy, side, side, 0, 0, THUMB_SIZE, THUMB_SIZE);
+
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  const jpeg = await canvas.encode('jpeg', 78);
+  fs.writeFileSync(destPath, jpeg);
+  return jpeg.byteLength;
+}
+
 try {
   console.log('📦 Staging demo into docs/public/demo ...');
 
@@ -30,10 +48,13 @@ try {
     throw new Error('dist/scanic.js not found. Run "npm run build" first.');
   }
 
+  fs.rmSync(target, { recursive: true, force: true });
   fs.mkdirSync(target, { recursive: true });
 
   // demo.html → index.html (so /demo/ serves it)
   copyFile(path.join(root, 'demo.html'), path.join(target, 'index.html'));
+  // Service worker enabling COOP/COEP cross-origin isolation for 4-thread WASM ML
+  copyFile(path.join(root, 'public', 'coi-sw.js'), path.join(target, 'coi-sw.js'));
   // The library bundle the demo imports as ./scanic.js
   copyFile(path.join(root, 'dist', 'scanic.js'), path.join(target, 'scanic.js'));
   // Lazy, code-split sibling chunks (mlDetector with the inference engine) that
@@ -56,10 +77,13 @@ try {
   }
   const samples = [...sampleList[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   fs.rmSync(path.join(target, 'testImages'), { recursive: true, force: true });
+  let thumbBytes = 0;
   for (const name of samples) {
-    copyFile(path.join(root, 'testImages', name), path.join(target, 'testImages', name));
+    const srcPath = path.join(root, 'testImages', name);
+    copyFile(srcPath, path.join(target, 'testImages', name));
+    thumbBytes += await generateThumbnail(srcPath, path.join(target, 'testImages', 'thumbs', `${name}.jpg`));
   }
-  console.log(`  - ${samples.length} sample images copied`);
+  console.log(`  - ${samples.length} sample images copied (+ ${(thumbBytes / 1024).toFixed(0)} KB thumbnails)`);
 
   console.log('✅ Demo staged at docs/public/demo/');
 } catch (err) {
