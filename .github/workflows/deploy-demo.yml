@@ -10,6 +10,10 @@ on:
       - 'public/**'
       - 'testImages/**'
       - 'src/**'
+      - 'wasm_blur/**'
+      - 'wasm_nn/**'
+      - 'wasm_warp/**'
+      - 'scripts/build-lib.mjs'
       - 'scripts/stage-docs-demo.mjs'
       - 'package.json'
       - '.github/workflows/deploy-demo.yml'
@@ -39,7 +43,7 @@ jobs:
     - name: Build WASM module
       run: |
         docker compose -f dev/docker-compose.yml up --build
-        sudo chown -R "$(id -u):$(id -g)" wasm_blur/pkg
+        sudo chown -R "$(id -u):$(id -g)" wasm_blur/pkg wasm_warp/target wasm_nn/target
         node scripts/postprocess-wasm.mjs
 
     - name: Build docs site (library + demo + VitePress)

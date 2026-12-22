@@ -7,7 +7,7 @@ make sure you're on the most recent release before reporting an issue.
 
 | Version | Supported |
 | ------- | --------- |
-| latest (1.x) | ✅ |
+| latest (2.x) | ✅ |
 | older | ❌ |
 
 ## Reporting a vulnerability

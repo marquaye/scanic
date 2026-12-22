@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches-ignore:
+    branches:
       - main
   pull_request:
     branches:
@@ -32,7 +32,7 @@ jobs:
     - name: Build WASM module
       run: |
         docker compose -f dev/docker-compose.yml up --build
-        sudo chown -R "$(id -u):$(id -g)" wasm_blur/pkg
+        sudo chown -R "$(id -u):$(id -g)" wasm_blur/pkg wasm_warp/target wasm_nn/target
         node scripts/postprocess-wasm.mjs
 
     - name: Build project

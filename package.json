@@ -21,7 +21,6 @@
     "dev": "vite",
     "dev:annotate": "vite --open /dev/annotate.html",
     "build": "node scripts/build-lib.mjs",
-    "build:gh-pages": "npm run build && node scripts/post-build.js",
     "docs:dev": "vitepress dev docs",
     "docs:build": "npm run build && node scripts/stage-docs-demo.mjs && vitepress build docs",
     "docs:preview": "vitepress preview docs",
@@ -81,5 +80,10 @@
     "vitest": "^5.0.3",
     "vue": "^3.5.38",
     "webpack": "^5.108.4"
+  },
+  "overrides": {
+    "vitepress": {
+      "vite": "^6.4.6"
+    }
   }
 }
